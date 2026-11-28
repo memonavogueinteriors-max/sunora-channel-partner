@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const templatePath = new URL('../supabase/functions/_shared/welcome-email.ts', import.meta.url);
 const invitePath = new URL('../supabase/functions/partner-invite/index.ts', import.meta.url);
 const appPath = new URL('../src/App.jsx', import.meta.url);
+const testEndpointPath = new URL('../supabase/functions/welcome-email-test/index.ts', import.meta.url);
 
 test('shared welcome email has SUNORA gold branding, partner details and escaping', async () => {
   const template = await readFile(templatePath, 'utf8');
