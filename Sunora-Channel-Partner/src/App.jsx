@@ -1407,6 +1407,7 @@ async function addPartner(e) {
                 autoComplete="one-time-code"
               />
             </label>}
+            {otpStage && <p className="muted">If your Partner ID is active, a 6-digit code has been sent to your registered email. Check your inbox and spam folder.</p>}
 
             {error && <div className="alert error"><CircleAlert size={17} />{error}</div>}
 
