@@ -122,8 +122,9 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  const [loginPartnerId, setLoginPartnerId] = useState('');
+  const [loginOtp, setLoginOtp] = useState('');
+  const [otpStage, setOtpStage] = useState(false);
 
   const [showPartner, setShowPartner] = useState(false);
   const [showSale, setShowSale] = useState(false);
@@ -336,14 +337,30 @@ export default function App() {
     e.preventDefault();
     setBusy(true);
     setError('');
-
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: loginEmail,
-      password: loginPassword
-    });
-
-    if (signInError) setError(signInError.message);
-    setBusy(false);
+    try {
+      if (!otpStage) {
+        const { error: requestError } = await supabase.functions.invoke('partner-otp-request', {
+          body: { partner_code: loginPartnerId.trim().toUpperCase() }
+        });
+        if (requestError) throw requestError;
+        setOtpStage(true);
+        setNotice('If the Partner ID is active and registered, a verification code has been sent.');
+      } else {
+        const { data, error: verifyError } = await supabase.functions.invoke('partner-otp-verify', {
+          body: { partner_code: loginPartnerId.trim().toUpperCase(), otp: loginOtp.trim() }
+        });
+        if (verifyError) throw verifyError;
+        if (!data?.access_token || !data?.refresh_token) throw new Error('Verification failed.');
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.access_token, refresh_token: data.refresh_token
+        });
+        if (sessionError) throw sessionError;
+      }
+    } catch (err) {
+      setError('Unable to complete verification. Please check the Partner ID or code and try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function signOut() {
@@ -1366,39 +1383,41 @@ async function addPartner(e) {
           <p className="muted">Sign in to manage your Sunora partner account.</p>
 
           <form onSubmit={signIn} className="form-stack">
-            <label>
-              Email address
+            {!otpStage ? <label>
+              Partner ID
               <input
-                type="email"
+                type="text"
                 required
-                value={loginEmail}
-                onChange={e => setLoginEmail(e.target.value)}
-                placeholder="you@company.com"
-                autoComplete="email"
+                value={loginPartnerId}
+                onChange={e => setLoginPartnerId(e.target.value.toUpperCase())}
+                placeholder="e.g. CH202611001"
+                autoComplete="off"
               />
-            </label>
-
-            <label>
-              Password
+            </label> : <label>
+              Verification code
               <input
-                type="password"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
                 required
-                value={loginPassword}
-                onChange={e => setLoginPassword(e.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
+                value={loginOtp}
+                onChange={e => setLoginOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                placeholder="Enter 6-digit code"
+                autoComplete="one-time-code"
               />
-            </label>
+            </label>}
 
             {error && <div className="alert error"><CircleAlert size={17} />{error}</div>}
 
             <button className="primary-btn wide" disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in securely'}
+              {busy ? (otpStage ? 'Verifying…' : 'Sending code…') : (otpStage ? 'Verify & sign in' : 'Send verification code')}
             </button>
           </form>
 
+          {otpStage && <button type="button" className="text-btn" onClick={() => { setOtpStage(false); setLoginOtp(''); setError(''); }}>Back to Partner ID</button>}
           <p className="auth-foot">
-            <ShieldCheck size={15} /> Secure access for authorised users only
+            <ShieldCheck size={15} /> Secure access · Password-free verification
           </p>
         </div>
       </div>
