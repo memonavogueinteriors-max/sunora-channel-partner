@@ -1402,7 +1402,7 @@ async function addPartner(e) {
                 maxLength={6}
                 required
                 value={loginOtp}
-                onChange={e => setLoginOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                onChange={e => setLoginOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="Enter 6-digit code"
                 autoComplete="one-time-code"
               />
