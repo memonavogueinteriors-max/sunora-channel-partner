@@ -95,6 +95,58 @@ function inMonth(date, month) {
   return Boolean(date && month && String(date).slice(0, 7) === month);
 }
 
+function RecruitmentSignup({ token }) {
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', partner_type: 'Other' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(null);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const { data, error: invokeError } = await supabase.functions.invoke('partner-recruit', {
+      body: { token, ...form }
+    });
+    if (invokeError || !data?.success) {
+      setError(data?.error || invokeError?.message || 'Registration failed. Please try again.');
+      setBusy(false);
+      return;
+    }
+    setSuccess(data);
+    setBusy(false);
+  }
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <img className="auth-logo" src="/sunora-logo.png" alt="Sunora" />
+        <div className="eyebrow">CHANNEL PARTNER PROGRAM</div>
+        {success ? <>
+          <h1>Welcome to SUNORA</h1>
+          <p className="muted">{success.message}</p>
+          <div className="alert success" style={{display:'block',lineHeight:1.7}}>
+            <strong>Your Partner ID</strong><br/>
+            <span className="code" style={{fontSize:24}}>{success.partner.partner_code}</span><br/>
+            <strong>Referred by</strong><br/>{success.parent_partner_code}
+          </div>
+          <p className="muted">Keep your Partner ID safe. Go back to the portal login and request a verification code using this Partner ID.</p>
+          <a className="primary-btn wide" href="/" style={{display:'block',textAlign:'center',textDecoration:'none'}}>Go to Partner Login</a>
+        </> : <>
+          <h1>Join SUNORA</h1>
+          <p className="muted">You are joining through a partner's recruitment link. Your referring partner will be automatically recorded.</p>
+          <form onSubmit={submit} className="form-stack">
+            <label>Full name *<input required maxLength={120} value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))}/></label>
+            <label>Email address *<input required type="email" maxLength={254} value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))}/></label>
+            <label>Phone<input maxLength={40} value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))}/></label>
+            <label>Partner type<select value={form.partner_type} onChange={e=>setForm(f=>({...f,partner_type:e.target.value}))}><option>Other</option><option>Interior Designer</option><option>Architect</option><option>Consultant</option><option>Contractor</option><option>Business Owner</option><option>Sales Partner</option></select></label>
+            {error && <div className="alert error"><CircleAlert size={17}/>{error}</div>}
+            <button className="primary-btn wide" disabled={busy}>{busy?'Creating account…':'Register as a Partner'}</button>
+          </form>
+          <p className="auth-foot"><ShieldCheck size={15}/> Secure partner registration</p>
+        </>}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const profileLoadSequence = useRef(0);
   const dataLoadSequence = useRef(0);
@@ -118,6 +170,8 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [referrals, setReferrals] = useState([]);
+  const [recruitmentLink, setRecruitmentLink] = useState('');
+  const [recruitedCount, setRecruitedCount] = useState(0);
   const [referralForm, setReferralForm] = useState({ contact_name: '', company: '', email: '', phone: '', notes: '' });
 
   const [busy, setBusy] = useState(false);
@@ -263,6 +317,8 @@ export default function App() {
     setAuditLogs([]);
     setNotifications([]);
     setReferrals([]);
+    setRecruitmentLink('');
+    setRecruitedCount(0);
 
     const { data, error: profileError } = await supabase
       .from('profiles')
@@ -367,6 +423,14 @@ export default function App() {
     setNotifications(userRole === 'admin' ? (results[9]?.data || []) : (results[8]?.data || []));
     setBranchPartners(userRole === 'partner' ? (results[9]?.data || []) : []);
 
+    if (userRole === 'partner') {
+      const { data: recruitData } = await supabase.rpc('sunora_get_my_recruitment_link');
+      if (requestId === dataLoadSequence.current && recruitData?.[0]?.token) {
+        setRecruitmentLink(`${window.location.origin}/?recruit=${recruitData[0].token}`);
+        setRecruitedCount(Number(recruitData[0].recruited_count || 0));
+      }
+    }
+
     setBusy(false);
   }
 
@@ -423,16 +487,18 @@ export default function App() {
   );
 
   const ownPartner = partners.find(p => p.user_id === session?.user?.id);
-  const scopedReferrals = isStaff ? referrals : referrals.filter(r => r.partner_id === ownPartner?.id);
+  const branchIds = new Set(branchPartners.map(p => p.id));
+  if (ownPartner?.id) branchIds.add(ownPartner.id);
+  const scopedReferrals = isStaff ? referrals : referrals.filter(r => branchIds.has(r.partner_id));
 
   const scopedSales = isStaff
     ? sales
-    : sales.filter(s => s.partner_id === ownPartner?.id);
+    : sales.filter(s => branchIds.has(s.partner_id));
 
   const scopedPartners = isStaff
     ? partners
     : partners.filter(p =>
-        p.id === ownPartner?.id || p.parent_partner_id === ownPartner?.id
+        branchIds.has(p.id)
       );
 
   const branchNetworkRows = isStaff ? partners : (branchPartners.length ? branchPartners : scopedPartners);
@@ -443,11 +509,11 @@ export default function App() {
 
   const scopedPayments = isStaff
     ? payments
-    : payments.filter(p => p.partner_id === ownPartner?.id);
+    : payments.filter(p => branchIds.has(p.partner_id));
 
   const scopedCommissions = isStaff
     ? commissions
-    : commissions.filter(c => c.partner_id === ownPartner?.id);
+    : commissions.filter(c => branchIds.has(c.partner_id));
 
   const ownCommissionIds = new Set(scopedCommissions.map(c => c.id));
 
@@ -1431,6 +1497,9 @@ async function addPartner(e) {
 
   if (!isSupabaseConfigured) return <SetupScreen />;
 
+  const recruitToken = new URLSearchParams(window.location.search).get('recruit');
+  if (recruitToken) return <RecruitmentSignup token={recruitToken}/>;
+
   if (loading) {
     return (
       <div className="loading-screen">
@@ -1703,6 +1772,26 @@ async function addPartner(e) {
 
         {(tab === 'Referrals' || tab === 'My Referrals') && (
           <section className="panel">
+            {isPartner && (
+              <div className="panel" style={{marginBottom:24,padding:20}}>
+                <PanelHeading title="Partner Recruitment Link" subtitle="Invite people to join your SUNORA branch. Their parent relationship is assigned automatically." />
+                <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',margin:'12px 0'}}>
+                  <input readOnly value={recruitmentLink} style={{flex:'1 1 280px'}} placeholder="Loading your secure recruitment link…" />
+                  <button type="button" className="primary-btn" disabled={!recruitmentLink} onClick={() => { navigator.clipboard.writeText(recruitmentLink).then(()=>flash('Recruitment link copied.')).catch(()=>setError('Unable to copy link.')); }}>Copy Link</button>
+                  <button type="button" className="secondary-btn" disabled={!recruitmentLink} onClick={() => window.open('https://wa.me/?text='+encodeURIComponent('Join the SUNORA Channel Partner Program using my link: '+recruitmentLink),'_blank','noopener,noreferrer')}>Share on WhatsApp</button>
+                </div>
+                <div style={{display:'flex',gap:24,flexWrap:'wrap',margin:'12px 0'}}>
+                  <div><small>Direct recruits</small><strong style={{display:'block',fontSize:22}}>{recruitedCount}</strong></div>
+                  <div><small>Your branch size</small><strong style={{display:'block',fontSize:22}}>{branchPartnerCount+1}</strong></div>
+                </div>
+                <div><strong>Your direct recruits</strong>
+                  <div style={{marginTop:8}}>
+                    {branchPartners.filter(p=>p.parent_partner_id===ownPartner?.id).map(p=><div key={p.id} className="branch-card" style={{marginBottom:8}}><UserRound size={16}/><div><b>{p.full_name}</b><small className="code">{p.partner_code}</small></div><span className="branch-child-count">{branchPartners.filter(c=>c.parent_partner_id===p.id).length} direct recruits</span></div>)}
+                    {!branchPartners.some(p=>p.parent_partner_id===ownPartner?.id) && <p className="muted">No recruits yet. Share your link to grow your branch.</p>}
+                  </div>
+                </div>
+              </div>
+            )}
             <PanelHeading title={isPartner ? 'My referrals' : 'Referral pipeline'} subtitle={isPartner ? 'Submit leads and track their progress' : 'Track partner-submitted leads across the pipeline'} action={isPartner && <button className="primary-btn" onClick={() => document.getElementById('referral-form')?.scrollIntoView({ behavior: 'smooth' })}><Plus size={16}/> Add referral</button>} />
             {isPartner && <form id="referral-form" className="form-grid referral-form" onSubmit={addReferral}>
               <label>Contact name *<input required value={referralForm.contact_name} onChange={e=>setReferralForm(f=>({...f,contact_name:e.target.value}))} /></label>
