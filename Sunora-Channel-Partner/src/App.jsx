@@ -127,6 +127,7 @@ export default function App() {
   const [otpStage, setOtpStage] = useState(false);
 
   const [showPartner, setShowPartner] = useState(false);
+  const [partnerToDelete, setPartnerToDelete] = useState(null);
   const [showSale, setShowSale] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
 
@@ -742,6 +743,36 @@ async function retryPartnerInvite(partner) {
     flash(`Invitation sent to ${partner.email || partner.full_name}.`);
   } catch (err) {
     setError(`Invitation failed for ${partner.partner_code}: ${err.message || 'Please try again.'}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deletePartner(partner) {
+  if (!isAdmin || busy || !partner) return;
+  const confirmed = window.confirm(`Permanently delete partner ${partner.full_name} (ID: ${partner.partner_code})? This cannot be undone.`);
+  if (!confirmed) return;
+  setBusy(true);
+  setError('');
+  try {
+    // Prevent deleting any partner with dependent referral, sales, payments, commission, or payout records.
+    const checks = await Promise.all([
+      supabase.from('referrals').select('id', { count: 'exact', head: true }).eq('partner_id', partner.id),
+      supabase.from('sales').select('id', { count: 'exact', head: true }).eq('partner_id', partner.id),
+      supabase.from('payments').select('id', { count: 'exact', head: true }).eq('partner_id', partner.id),
+      supabase.from('sale_commissions').select('id', { count: 'exact', head: true }).eq('partner_id', partner.id)
+    ]);
+    const checkError = checks.find(r => r.error)?.error;
+    if (checkError) throw checkError;
+    const linked = checks.reduce((sum, r) => sum + Number(r.count || 0), 0);
+    if (linked > 0) throw new Error('This partner has linked referral, sales, payment, or commission records. Deletion is blocked; deactivate the partner instead.');
+    const { error: deleteError } = await supabase.from('partners').delete().eq('id', partner.id).eq('partner_code', partner.partner_code);
+    if (deleteError) throw deleteError;
+    setPartnerToDelete(null);
+    await loadData();
+    flash(`Partner ${partner.partner_code} permanently deleted.`);
+  } catch (err) {
+    setError(err.message || 'Unable to delete partner.');
   } finally {
     setBusy(false);
   }
@@ -1642,7 +1673,7 @@ async function addPartner(e) {
               action={isStaff && <button className="primary-btn" onClick={() => setShowPartner(true)}><Plus size={16} /> Register partner</button>}
             />
             <Toolbar search={search} setSearch={setSearch} exportCsv={exportCsv} />
-            <PartnersTable rows={visiblePartners} onSelect={p => setSearch(p.partner_code)} isAdmin={isAdmin} busy={busy} onInvite={retryPartnerInvite} />
+            <PartnersTable rows={visiblePartners} onSelect={p => setSearch(p.partner_code)} isAdmin={isAdmin} busy={busy} onInvite={retryPartnerInvite} onDelete={deletePartner} />
           </section>
         )}
 
@@ -2570,7 +2601,7 @@ function Toolbar({ search, setSearch, exportCsv }) {
   );
 }
 
-function PartnersTable({ rows, onSelect, isAdmin, busy, onInvite }) {
+function PartnersTable({ rows, onSelect, isAdmin, busy, onInvite, onDelete }) {
   return (
     <div className="table-wrap">
       <table>
@@ -2589,7 +2620,7 @@ function PartnersTable({ rows, onSelect, isAdmin, busy, onInvite }) {
               <td>{p.parent?.full_name || 'Direct'}</td>
               <td>{dateLabel(p.created_at?.slice(0, 10))}</td>
               <td><span className={`status ${p.status === 'inactive' ? 'inactive' : ''}`}>{p.status || 'active'}</span></td>
-              {isAdmin && <td onClick={e => e.stopPropagation()}>{p.user_id ? <span className="status">Login linked</span> : p.status === 'active' ? <button type="button" className="mini-btn" disabled={busy} onClick={e => { e.stopPropagation(); onInvite(p); }}>{busy ? 'Sending…' : 'Send invite'}</button> : '—'}</td>}
+              {isAdmin && <td onClick={e => e.stopPropagation()}><div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>{p.user_id ? <span className="status">Login linked</span> : p.status === 'active' ? <button type="button" className="mini-btn" disabled={busy} onClick={e => { e.stopPropagation(); onInvite(p); }}>{busy ? 'Sending…' : 'Send invite'}</button> : null}<button type="button" className="mini-btn" disabled={busy} onClick={e => {e.stopPropagation(); onDelete(p);}} style={{color:'#a33',borderColor:'#e4b8b8'}}>Delete</button></div></td>}
             </tr>
           ))}
         </tbody>
