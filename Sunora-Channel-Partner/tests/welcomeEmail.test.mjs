@@ -11,7 +11,7 @@ test('shared welcome email has SUNORA gold branding, partner details and escapin
   const template = await readFile(templatePath, 'utf8');
   for (const phrase of ['SUNORA™','Channel Partner Program','Partner ID','Your Wellness Sun','escapeHtml','info@sunora.ae','#b58a45']) assert.ok(template.includes(phrase), `missing ${phrase}`);
   assert.ok(template.includes('test preview email'));
-  assert.ok(template.includes('Set Your Password & Get Started'));
+  assert.ok(template.includes('Go to Partner Portal'));
 });
 
 test('partner invitation reuses the template and uses the verified sender address', async () => {
@@ -49,4 +49,14 @@ test('admin partner registration automatically sends the welcome/login invitatio
   assert.ok(registration.includes('await sendPartnerInvitation(data.id)'));
   assert.ok(registration.includes('flash(`Partner created and invitation sent: ${data.partner_code}`)'));
   assert.ok(registration.includes('An Admin must send the login invitation'));
+});
+
+
+test('recruitment signup shows branded welcome-email status and clears inherited sessions for recruit links', async () => {
+  const app = await readFile(appPath, 'utf8');
+  const recruitFunction = app.slice(app.indexOf('function RecruitmentSignup'), app.indexOf('export default function App'));
+  assert.ok(recruitFunction.includes('success.welcome_email_sent'));
+  assert.ok(recruitFunction.includes('Go to Partner Login'));
+  assert.ok(!recruitFunction.includes('signInWithOtp'));
+  assert.ok(app.includes("const recruitEntry = query.has('recruit')"));
 });
