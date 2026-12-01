@@ -106,15 +106,9 @@ Deno.serve(async (req) => {
     }
 
 
-    stage = "generate_password_link";
-    const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
-      type: "recovery",
-      email,
-      options: { redirectTo: "https://sunora-channel-partner.vercel.app" },
-    });
-    if (linkError || !linkData.properties?.action_link) {
-      throw new Error("Could not create password setup link.");
-    }
+    stage = "partner_otp_entry_link";
+    // Invitation CTA deliberately opens Partner ID sign-in, never a recovery token.
+    const actionUrl = "https://sunora-channel-partner.vercel.app/?partner-invite=1";
 
     // The auth.users insert fires handle_new_user(), which creates the profiles row.
     // Do not insert the same profile again; verify the trigger-created row instead.
@@ -148,7 +142,7 @@ Deno.serve(async (req) => {
           name: partner.full_name,
           partnerCode: partner.partner_code || "SUNORA Partner",
           joinDate: partner.created_at ? new Date(partner.created_at).toLocaleDateString("en-GB", { timeZone: "Asia/Dubai", day: "2-digit", month: "short", year: "numeric" }) : "—",
-          actionUrl: linkData.properties.action_link
+          actionUrl
         })
       }),
     });
