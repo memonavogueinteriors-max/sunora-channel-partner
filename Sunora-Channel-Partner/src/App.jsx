@@ -342,7 +342,7 @@ export default function App() {
 
     const requestId = ++dataLoadSequence.current;
     const results = await Promise.all(requests);
-    if (requestId !== dataLoadSequence.current || session?.user?.id !== userId) return;
+    if (requestId !== dataLoadSequence.current) return;
     const firstError = results.find(r => r.error)?.error;
 
     if (firstError) setError(firstError.message);
