@@ -66,6 +66,18 @@ const nav = [
   { name: 'Payments', icon: CreditCard }
 ];
 
+function humanizeAuditValue(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.map(humanizeAuditValue).join(', ');
+  if (typeof value === 'object') return Object.entries(value).map(([key, val]) => `${key.replaceAll('_',' ')}: ${humanizeAuditValue(val)}`).join(' · ');
+  return String(value).replaceAll('_', ' ');
+}
+function humanizeAuditDetails(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return [];
+  const hide = new Set(['id','sale_id','partner_id','actor_id','entity_id','created_by']);
+  return Object.entries(details).filter(([k]) => !hide.has(k)).map(([key,value]) => ({ label: key.replaceAll('_',' ').replace(/\\b\\w/g, ch => ch.toUpperCase()), value: humanizeAuditValue(value) }));
+}
 function downloadCsv(rows, filename) {
   if (!rows.length) return;
 
@@ -972,6 +984,19 @@ async function addPartner(e) {
     }));
   }
 
+  async function openInvoiceForm() {
+    setError('');
+    setBusy(true);
+    const { data: invoiceNumber, error: numberError } = await supabase.rpc('sunora_next_invoice_number');
+    setBusy(false);
+    if (numberError || !invoiceNumber) {
+      setError(numberError?.message || 'Could not generate an invoice number. Please retry.');
+      return;
+    }
+    setSaleForm(f => ({ ...f, invoice_number: invoiceNumber }));
+    setShowSale(true);
+  }
+
   async function addSale(e) {
     e.preventDefault();
     setBusy(true);
@@ -1692,7 +1717,7 @@ async function addPartner(e) {
             <h1>{tab}</h1>
           </div>
 
-          <div className="top-actions">
+          <div className="top-actions">{isAdmin && <button className="secondary-btn" onClick={signOut}><LogOut size={16} /> Sign out</button>
             <span className="live-dot">Live workspace</span>
             <button className="icon-btn" onClick={() => loadData()} title="Refresh data">
               <RefreshCw size={17} />
@@ -1754,7 +1779,7 @@ async function addPartner(e) {
                     </button>
                   )}
                   {isStaff && (
-                    <button onClick={() => setShowSale(true)}>
+                    <button onClick={openInvoiceForm}>
                       <span className="quick-icon"><ReceiptText /></span>
                       <span><b>Record invoice</b><small>Create invoice and profit record</small></span>
                       <ArrowUpRight />
@@ -1850,7 +1875,7 @@ async function addPartner(e) {
             <PanelHeading
               title="Sales & invoices"
               subtitle="Invoice references entered from Zoho Books"
-              action={isStaff && <button className="primary-btn" onClick={() => setShowSale(true)}><Plus size={16} /> Record invoice</button>}
+              action={isStaff && <button className="primary-btn" onClick={openInvoiceForm}><Plus size={16} /> Record invoice</button>}
             />
             <Toolbar search={search} setSearch={setSearch} exportCsv={exportCsv} />
             <SalesTable
@@ -1929,12 +1954,12 @@ async function addPartner(e) {
                   <div className="audit-list">
                     {auditLogs.filter(a => ['sale_commission', 'sale'].includes(a.entity_type)).slice(0, 12).map(a => (
                       <div className="audit-item" key={a.id}>
-                        <div>
-                          <b>{String(a.action || '').replaceAll('_', ' ')}</b>
-                          <small>{a.entity_type} · {a.entity_id} · By {a.actor_id === session?.user?.id ? (profile.full_name || 'Current admin') : (a.actor_id || 'System')}</small>
+                        <div className="audit-heading">
+                          <b>{String(a.action || 'Admin action').replaceAll('_', ' ')}</b>
+                          <small>{a.entity_type === 'sale_commission' ? (commissions.find(c => c.id === a.entity_id)?.sale?.invoice_number || 'Profit record') : (sales.find(s => s.id === a.entity_id)?.invoice_number || 'Invoice')} · By {a.actor_id === session?.user?.id ? (profile.full_name || 'Current admin') : (partners.find(p => p.user_id === a.actor_id)?.full_name || 'Admin')}</small>
                         </div>
                         <time>{new Date(a.created_at).toLocaleString()}</time>
-                        <details><summary>Details</summary><pre>{JSON.stringify(a.details, null, 2)}</pre></details>
+                        <details><summary>View details</summary><dl className="audit-detail-grid">{humanizeAuditDetails(a.details).map(item => <div className="audit-detail-row" key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl></details>
                       </div>
                     ))}
                   </div>
@@ -2503,7 +2528,7 @@ async function addPartner(e) {
                 {(isStaff ? partners : scopedPartners).map(p => <option key={p.id} value={p.id}>{p.partner_code} — {p.full_name}</option>)}
               </select>
             </label>
-            <label>Invoice number *<input required value={saleForm.invoice_number} onChange={e => setSaleForm({ ...saleForm, invoice_number: e.target.value })} placeholder="SUN-INV-1001" /></label>
+            <label>Invoice number *<input required readOnly value={saleForm.invoice_number} placeholder="Generating invoice number…" /><small className="field-help">Auto-generated for this invoice and cannot be edited.</small></label>
             <label>Linked referral
               <select value={saleForm.referral_id} onChange={e => setSaleForm({ ...saleForm, referral_id: e.target.value })} disabled={!saleForm.partner_id}>
                 <option value="">No referral selected</option>
