@@ -193,11 +193,23 @@ export default function App() {
       return;
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      if (data.session) loadProfile(data.session.user.id);
-      else setLoading(false);
-    });
+    // Invitation CTA must clear any pre-existing browser session (e.g. Admin)
+    // and open the Partner ID + email OTP sign-in flow.
+    const inviteEntry = new URLSearchParams(window.location.search).has('partner-invite');
+    if (inviteEntry) {
+      window.history.replaceState({}, '', window.location.pathname);
+      supabase.auth.signOut().then(() => {
+        setSession(null);
+        setProfile(null);
+        setLoading(false);
+      });
+    } else {
+      supabase.auth.getSession().then(({ data }) => {
+        setSession(data.session);
+        if (data.session) loadProfile(data.session.user.id);
+        else setLoading(false);
+      });
+    }
 
     const {
       data: { subscription }
@@ -1437,14 +1449,20 @@ async function addPartner(e) {
     );
   }
 
-  const visibleNav = [
-    ...nav,
-    ...(isStaff ? [{ name: 'Profit Payouts', icon: CreditCard }] : []),
-    { name: isPartner ? 'My Referrals' : 'Referrals', icon: GitBranch },
-    ...(profile ? [{ name: 'Notifications', icon: Bell }] : []),
-    ...(isAdmin ? [{ name: 'Monthly Reports', icon: ChartNoAxesCombined }] : []),
-    ...(isPartner ? [{ name: 'My Monthly Statement', icon: ClipboardList }] : [])
-  ];
+  const visibleNav = isStaff
+    ? [
+        ...nav,
+        ...(isStaff ? [{ name: 'Profit Payouts', icon: CreditCard }] : []),
+        { name: 'Referrals', icon: GitBranch },
+        ...(profile ? [{ name: 'Notifications', icon: Bell }] : []),
+        ...(isAdmin ? [{ name: 'Monthly Reports', icon: ChartNoAxesCombined }] : [])
+      ]
+    : [
+        { name: 'Dashboard', icon: LayoutDashboard },
+        { name: 'My Referrals', icon: GitBranch },
+        ...(profile ? [{ name: 'Notifications', icon: Bell }] : []),
+        { name: 'My Monthly Statement', icon: ClipboardList }
+      ];
 
   const unreadNotificationCount = notifications.filter(n => !n.read_at).length;
 
