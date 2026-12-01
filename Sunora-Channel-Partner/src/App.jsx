@@ -181,6 +181,9 @@ export default function App() {
   const [loginPartnerId, setLoginPartnerId] = useState('');
   const [loginOtp, setLoginOtp] = useState('');
   const [otpStage, setOtpStage] = useState(false);
+  const [adminLoginMode, setAdminLoginMode] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
 
   const [showPartner, setShowPartner] = useState(false);
   const [partnerToDelete, setPartnerToDelete] = useState(null);
@@ -441,7 +444,15 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      if (!otpStage) {
+      if (adminLoginMode) {
+        const { data: authData, error: passwordError } = await supabase.auth.signInWithPassword({ email: adminEmail.trim(), password: adminPassword });
+        if (passwordError) throw passwordError;
+        const { data: adminProfile, error: roleError } = await supabase.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
+        if (roleError || adminProfile?.role !== 'admin') {
+          await supabase.auth.signOut();
+          throw new Error('This account is not an Admin account. Use Partner Login instead.');
+        }
+      } else if (!otpStage) {
         const { error: requestError } = await supabase.functions.invoke('partner-otp-request', {
           body: { partner_code: loginPartnerId.trim().toUpperCase() }
         });
@@ -460,7 +471,7 @@ export default function App() {
         if (sessionError) throw sessionError;
       }
     } catch (err) {
-      setError('Unable to complete verification. Please check the Partner ID or code and try again.');
+      setError(adminLoginMode ? (err.message || 'Admin sign-in failed. Check your email and password.') : 'Unable to complete verification. Please check the Partner ID or code and try again.');
     } finally {
       setBusy(false);
     }
@@ -1519,9 +1530,16 @@ async function addPartner(e) {
           <div className="eyebrow">CHANNEL PARTNER PORTAL</div>
           <h1>Welcome back</h1>
           <p className="muted">Sign in to manage your Sunora partner account.</p>
+          <div style={{display:'flex',gap:8,margin:'16px 0'}}>
+            <button type="button" className={!adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
+            <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
+          </div>
 
           <form onSubmit={signIn} className="form-stack">
-            {!otpStage ? <label>
+            {adminLoginMode ? <>
+              <label>Admin Email<input type="email" required value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} autoComplete="username" placeholder="Admin email"/></label>
+              <label>Password<input type="password" required value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} autoComplete="current-password" placeholder="Admin password"/></label>
+            </> : !otpStage ? <label>
               Partner ID
               <input
                 type="text"
@@ -1547,16 +1565,16 @@ async function addPartner(e) {
             </label>}
             {otpStage && <p className="muted">If your Partner ID is active, a 6-digit code has been sent to your registered email. Check your inbox and spam folder.</p>}
 
-            {error && <div className="alert error"><CircleAlert size={17} />{error}</div>}
+            {error && <div className="alert error"><CircleAlert size={17}/>{error}</div>}
 
             <button className="primary-btn wide" disabled={busy}>
-              {busy ? (otpStage ? 'Verifying…' : 'Sending code…') : (otpStage ? 'Verify & sign in' : 'Send verification code')}
+              {busy ? 'Signing in…' : adminLoginMode ? 'Sign in as Admin' : (otpStage ? 'Verify & sign in' : 'Send verification code')}
             </button>
           </form>
 
-          {otpStage && <button type="button" className="text-btn" onClick={() => { setOtpStage(false); setLoginOtp(''); setError(''); }}>Back to Partner ID</button>}
+          {!adminLoginMode && otpStage && <button type="button" className="text-btn" onClick={() => { setOtpStage(false); setLoginOtp(''); setError(''); }}>Back to Partner ID</button>}
           <p className="auth-foot">
-            <ShieldCheck size={15} /> Secure access · Password-free verification
+            <ShieldCheck size={15} /> {adminLoginMode ? 'Admin access · Email and password' : 'Secure access · Password-free verification'}
           </p>
         </div>
       </div>
