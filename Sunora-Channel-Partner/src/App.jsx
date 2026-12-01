@@ -127,7 +127,7 @@ function RecruitmentSignup({ token }) {
             <span className="code" style={{fontSize:24}}>{success.partner.partner_code}</span><br/>
             <strong>Referred by</strong><br/>{success.parent_partner_code}
           </div>
-          <p className="muted">Keep your Partner ID safe. Go back to the portal login and request a verification code using this Partner ID.</p>
+          <p className="muted">{success.welcome_email_sent ? 'A branded SUNORA welcome email has been sent to your registered email address. Use your Partner ID below to request a verification code when you sign in.' : 'Your registration is complete, but the welcome email could not be sent right now. Keep your Partner ID safe and use it to request a verification code at the portal login.'}</p>
           <a className="primary-btn wide" href="/" style={{display:'block',textAlign:'center',textDecoration:'none'}}>Go to Partner Login</a>
         </> : <>
           <h1>Join SUNORA</h1>
@@ -250,10 +250,11 @@ export default function App() {
       return;
     }
 
-    // Invitation CTA must clear any pre-existing browser session (e.g. Admin)
-    // and open the Partner ID + email OTP sign-in flow.
-    const inviteEntry = new URLSearchParams(window.location.search).has('partner-invite');
-    if (inviteEntry) {
+    // Recruitment pages and invitation links must not inherit a parent's/admin's session.
+    const query = new URLSearchParams(window.location.search);
+    const inviteEntry = query.has('partner-invite');
+    const recruitEntry = query.has('recruit');
+    if (inviteEntry || recruitEntry) {
       window.history.replaceState({}, '', window.location.pathname);
       supabase.auth.signOut().then(() => {
         setSession(null);
