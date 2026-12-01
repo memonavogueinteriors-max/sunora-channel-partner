@@ -255,7 +255,8 @@ export default function App() {
     const inviteEntry = query.has('partner-invite');
     const recruitEntry = query.has('recruit');
     if (inviteEntry || recruitEntry) {
-      window.history.replaceState({}, '', window.location.pathname);
+      // Preserve recruitment token in URL until route renders RecruitmentSignup.
+      if (inviteEntry && !recruitEntry) window.history.replaceState({}, '', window.location.pathname);
       supabase.auth.signOut().then(() => {
         setSession(null);
         setProfile(null);
