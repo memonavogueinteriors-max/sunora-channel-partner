@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
 import {
@@ -96,6 +96,8 @@ function inMonth(date, month) {
 }
 
 export default function App() {
+  const profileLoadSequence = useRef(0);
+  const dataLoadSequence = useRef(0);
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -218,6 +220,10 @@ export default function App() {
       setSession(next);
 
       if (next) {
+        if (session?.user?.id && session.user.id !== next.user.id) {
+          setTab('Dashboard');
+          setProfile(null);
+        }
         loadProfile(next.user.id);
       } else {
         setProfile(null);
@@ -240,8 +246,23 @@ export default function App() {
   }, []);
 
   async function loadProfile(userId) {
+    const requestId = ++profileLoadSequence.current;
+    dataLoadSequence.current += 1;
     setLoading(true);
+    setBusy(false);
     setError('');
+    setProfile(null);
+    setPartners([]);
+    setBranchPartners([]);
+    setSales([]);
+    setPayments([]);
+    setCommissions([]);
+    setCommissionPayouts([]);
+    setProjectCosts([]);
+    setProductPrices([]);
+    setAuditLogs([]);
+    setNotifications([]);
+    setReferrals([]);
 
     const { data, error: profileError } = await supabase
       .from('profiles')
@@ -249,15 +270,16 @@ export default function App() {
       .eq('id', userId)
       .maybeSingle();
 
+    if (requestId !== profileLoadSequence.current) return;
     if (profileError) setError(profileError.message);
 
     setProfile(data || null);
     setLoading(false);
 
-    if (data) await loadData(data.role);
+    if (data) await loadData(data.role, userId);
   }
 
-  async function loadData(userRole = profile?.role) {
+  async function loadData(userRole = profile?.role, userId = session?.user?.id) {
     if (!supabase) return;
 
     setBusy(true);
@@ -318,7 +340,9 @@ export default function App() {
       requests.push(supabase.rpc('sunora_get_partner_branch'));
     }
 
+    const requestId = ++dataLoadSequence.current;
     const results = await Promise.all(requests);
+    if (requestId !== dataLoadSequence.current || session?.user?.id !== userId) return;
     const firstError = results.find(r => r.error)?.error;
 
     if (firstError) setError(firstError.message);
