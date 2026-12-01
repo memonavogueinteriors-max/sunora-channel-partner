@@ -38,6 +38,7 @@ Deno.serve(async (req) => {
   let createdUserId: string | null = null;
   let partnerId: string | null = null;
   let partnerLinked = false;
+  let createdNewUser = false;
   let stage = "admin_authentication";
 
   const adminClient = createClient(supabaseUrl, serviceKey, {
@@ -73,16 +74,37 @@ Deno.serve(async (req) => {
 
     const email = partner.email.trim().toLowerCase();
 
-    stage = "create_login";
-    const { data: userData, error: createError } = await adminClient.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      user_metadata: { full_name: partner.full_name, account_type: "partner" },
-    });
-    if (createError || !userData.user) {
-      throw new Error("Could not create partner login. The email may already be registered.");
+    stage = "create_or_reuse_login";
+    // Reuse an existing Auth user only if their verified profile is already a partner.
+    // Never convert an admin/staff account into a partner or link it to a partner record.
+    const { data: existingUsers, error: listError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (listError) throw new Error("Could not check existing login accounts.");
+
+    const existingUser = existingUsers.users.find((user) => user.email?.trim().toLowerCase() === email);
+    if (existingUser) {
+      createdUserId = existingUser.id;
+      stage = "verify_existing_login";
+      const { data: existingProfile, error: existingProfileError } = await adminClient
+        .from("profiles").select("role").eq("id", existingUser.id).maybeSingle();
+      if (existingProfileError || !existingProfile) throw new Error("Existing email account has no valid SUNORA profile.");
+      if (existingProfile.role !== "partner") throw new Error("This email belongs to a staff or admin account and cannot be invited as a partner.");
+      const { data: linkedPartner, error: linkedPartnerError } = await adminClient
+        .from("partners").select("id").eq("user_id", existingUser.id).maybeSingle();
+      if (linkedPartnerError) throw new Error("Could not verify existing partner account links.");
+      if (linkedPartner && linkedPartner.id !== partnerId) throw new Error("This login is already linked to another partner record.");
+    } else {
+      const { data: userData, error: createError } = await adminClient.auth.admin.createUser({
+        email,
+        email_confirm: true,
+        user_metadata: { full_name: partner.full_name, account_type: "partner" },
+      });
+      if (createError || !userData.user) {
+        throw new Error(createError?.message || "Could not create partner login.");
+      }
+      createdUserId = userData.user.id;
+      createdNewUser = true;
     }
-    createdUserId = userData.user.id;
+
 
     stage = "generate_password_link";
     const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
@@ -142,8 +164,8 @@ Deno.serve(async (req) => {
     if (partnerLinked && partnerId) {
       await adminClient.from("partners").update({ user_id: null }).eq("id", partnerId);
     }
-    if (createdUserId) {
-      // Deleting the auth user also cascades its trigger-created profiles row.
+    if (createdUserId && createdNewUser) {
+      // Only remove accounts created by this invocation. Reused accounts must never be deleted.
       await adminClient.auth.admin.deleteUser(createdUserId);
     }
 
