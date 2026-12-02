@@ -1717,7 +1717,8 @@ async function addPartner(e) {
             <h1>{tab}</h1>
           </div>
 
-          <div className="top-actions">{isAdmin && <button className="secondary-btn" onClick={signOut}><LogOut size={16} /> Sign out</button>
+          <div className="top-actions">
+            {isAdmin && <button className="secondary-btn" onClick={signOut}><LogOut size={16} /> Sign out</button>}
             <span className="live-dot">Live workspace</span>
             <button className="icon-btn" onClick={() => loadData()} title="Refresh data">
               <RefreshCw size={17} />
