@@ -28,6 +28,22 @@ function requireString(value, field) {
   if (typeof value !== "string" || !value.trim()) throw new Error(field + " is required.");
   return value.trim();
 }
+
+async function requireWriteApproval(server, operation, target, before, after) {
+  const summary = JSON.stringify({ operation, target, before: before ?? null, after: after ?? null }, null, 2);
+  const response = await server.elicitInput({
+    message: "SUNORA WRITE APPROVAL REQUIRED. Review the exact change below. Nothing will be changed unless you explicitly tick the approval box and submit.\n\n" + summary,
+    requestedSchema: {
+      type: "object",
+      properties: { confirm: { type: "boolean", title: "I explicitly approve this exact SUNORA change" } },
+      required: ["confirm"]
+    }
+  });
+  if (response.action !== "accept" || response.content?.confirm !== true) {
+    throw new Error("Change not approved (" + response.action + "). No database changes were made.");
+  }
+}
+
 function pick(input, allowed) {
   const out = {};
   for (const key of allowed) if (input[key] !== undefined) out[key] = input[key];
@@ -72,16 +88,25 @@ export default async function handler(req, res) {
       case "partner_create": {
         const row = pick(a, ["full_name","email","phone","partner_type","parent_partner_id","status"]);
         row.full_name = requireString(row.full_name, "full_name");
+        await requireWriteApproval(server, "Create partner", { table: "partners" }, null, row);
         const r = await supabase.from("partners").insert(row).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "partner_update": {
         const id = requireString(a.id, "id");
         const row = pick(a, ["full_name","email","phone","partner_type","parent_partner_id","status"]);
         if (!Object.keys(row).length) throw new Error("Provide at least one field to update.");
+        const current = await supabase.from("partners").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Partner not found; no changes were made.");
+        await requireWriteApproval(server, "Update partner", { table: "partners", id }, current.data, { ...current.data, ...row });
         const r = await supabase.from("partners").update(row).eq("id", id).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "partner_delete": {
         const id = requireString(a.id, "id");
+        const current = await supabase.from("partners").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Partner not found; no changes were made.");
+        await requireWriteApproval(server, "Delete partner", { table: "partners", id }, current.data, null);
         const r = await supabase.from("partners").delete().eq("id", id).select("id").single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoices_list": {
@@ -95,16 +120,25 @@ export default async function handler(req, res) {
         row.partner_id = requireString(row.partner_id, "partner_id");
         row.invoice_number = requireString(row.invoice_number, "invoice_number");
         if (typeof row.invoice_amount !== "number" || row.invoice_amount < 0) throw new Error("invoice_amount must be a non-negative number.");
+        await requireWriteApproval(server, "Create invoice", { table: "sales", partner_id: row.partner_id, invoice_number: row.invoice_number }, null, row);
         const r = await supabase.from("sales").insert(row).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoice_update": {
         const id = requireString(a.id, "id");
         const row = pick(a, ["invoice_number","invoice_date","product_description","quantity","unit_price","invoice_amount","savings_rate","notes"]);
         if (!Object.keys(row).length) throw new Error("Provide at least one field to update.");
+        const current = await supabase.from("sales").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Invoice not found; no changes were made.");
+        await requireWriteApproval(server, "Update invoice", { table: "sales", id }, current.data, { ...current.data, ...row });
         const r = await supabase.from("sales").update(row).eq("id", id).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoice_delete": {
         const id = requireString(a.id, "id");
+        const current = await supabase.from("sales").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Invoice not found; no changes were made.");
+        await requireWriteApproval(server, "Delete invoice", { table: "sales", id }, current.data, null);
         const r = await supabase.from("sales").delete().eq("id", id).select("id").single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "referrals_list": {
