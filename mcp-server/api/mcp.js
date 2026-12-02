@@ -72,7 +72,7 @@ export default async function handler(req, res) {
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
   if (profileError || profile?.role !== "admin") return res.status(403).json({ error: "SUNORA administrator access is required." });
 
-  const server = new Server({ name: "sunora-channel-partner-admin", version: "1.0.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: "sunora-channel-partner-admin", version: "1.0.0" }, { capabilities: { tools: {}, elicitation: { form: {} } } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
