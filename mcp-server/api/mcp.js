@@ -11,7 +11,14 @@ const tools = [
   { name: "invoices_list", description: "List partner invoices (sales records).", inputSchema: { type: "object", properties: { partner_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
   { name: "invoice_create", description: "Create an invoice/sale record for a partner.", inputSchema: { type: "object", required: ["partner_id", "invoice_number", "invoice_amount"], properties: { partner_id: { type: "string" }, invoice_number: { type: "string" }, invoice_date: { type: "string" }, product_description: { type: "string" }, quantity: { type: "number" }, unit_price: { type: "number" }, invoice_amount: { type: "number" }, savings_rate: { type: "number" }, notes: { type: "string" } } } },
   { name: "invoice_update", description: "Update an invoice/sale record by UUID.", inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" }, invoice_number: { type: "string" }, invoice_date: { type: "string" }, product_description: { type: "string" }, quantity: { type: "number" }, unit_price: { type: "number" }, invoice_amount: { type: "number" }, savings_rate: { type: "number" }, notes: { type: "string" } } } },
-  { name: "invoice_delete", description: "Delete an invoice/sale record by UUID. Dependent records may prevent deletion.", inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" } } } }
+  { name: "invoice_delete", description: "Delete an invoice/sale record by UUID. Dependent records may prevent deletion.", inputSchema: { type: "object", required: ["id"], properties: { id: { type: "string" } } } },
+  { name: "referrals_list", description: "Read SUNORA referrals visible to the authenticated administrator.", inputSchema: { type: "object", properties: { partner_id: { type: "string" }, status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
+  { name: "payments_list", description: "Read partner savings/payment records visible to the authenticated administrator.", inputSchema: { type: "object", properties: { partner_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
+  { name: "commissions_list", description: "Read commission records visible to the authenticated administrator.", inputSchema: { type: "object", properties: { partner_id: { type: "string" }, sale_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
+  { name: "commission_payouts_list", description: "Read commission payout records visible to the authenticated administrator.", inputSchema: { type: "object", properties: { status: { type: "string", enum: ["pending", "paid"] }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
+  { name: "project_costs_list", description: "Read project cost records visible to the authenticated administrator.", inputSchema: { type: "object", properties: { sale_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } },
+  { name: "product_prices_list", description: "Read SUNORA product price configuration.", inputSchema: { type: "object", properties: { active_only: { type: "boolean", default: true } } } },
+  { name: "audit_log_list", description: "Read SUNORA audit log entries visible to staff or administrators.", inputSchema: { type: "object", properties: { entity_type: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 50 } } } }
 ];
 
 function jsonResult(data) {
@@ -21,6 +28,29 @@ function requireString(value, field) {
   if (typeof value !== "string" || !value.trim()) throw new Error(field + " is required.");
   return value.trim();
 }
+
+function oauthChallenge(req, res, message, invalidToken = false) {
+  const host = req.headers["x-forwarded-host"] || req.headers.host;
+  const metadataUrl = process.env.MCP_RESOURCE_METADATA_URL || "https://" + host + "/.well-known/oauth-protected-resource";
+  res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="' + metadataUrl + '"' + (invalidToken ? ', error="invalid_token"' : ""));
+  return res.status(401).json({ error: message });
+}
+
+async function requireWriteApproval(server, operation, target, before, after) {
+  const summary = JSON.stringify({ operation, target, before: before ?? null, after: after ?? null }, null, 2);
+  const response = await server.elicitInput({
+    message: "SUNORA WRITE APPROVAL REQUIRED. Review the exact change below. Nothing will be changed unless you explicitly tick the approval box and submit.\n\n" + summary,
+    requestedSchema: {
+      type: "object",
+      properties: { confirm: { type: "boolean", title: "I explicitly approve this exact SUNORA change" } },
+      required: ["confirm"]
+    }
+  });
+  if (response.action !== "accept" || response.content?.confirm !== true) {
+    throw new Error("Change not approved (" + response.action + "). No database changes were made.");
+  }
+}
+
 function pick(input, allowed) {
   const out = {};
   for (const key of allowed) if (input[key] !== undefined) out[key] = input[key];
@@ -38,18 +68,18 @@ export default async function handler(req, res) {
 
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!token) return res.status(401).json({ error: "A SUNORA admin access token is required." });
+  if (!token) return oauthChallenge(req, res, "A SUNORA administrator sign-in is required.");
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: "Bearer " + token } }
   });
   const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData?.user) return res.status(401).json({ error: "Invalid or expired SUNORA session." });
+  if (userError || !userData?.user) return oauthChallenge(req, res, "Invalid or expired SUNORA session.", true);
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
   if (profileError || profile?.role !== "admin") return res.status(403).json({ error: "SUNORA administrator access is required." });
 
-  const server = new Server({ name: "sunora-channel-partner-admin", version: "1.0.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: "sunora-channel-partner-admin", version: "1.0.0" }, { capabilities: { tools: {}, elicitation: { form: {} } } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
@@ -65,16 +95,25 @@ export default async function handler(req, res) {
       case "partner_create": {
         const row = pick(a, ["full_name","email","phone","partner_type","parent_partner_id","status"]);
         row.full_name = requireString(row.full_name, "full_name");
+        await requireWriteApproval(server, "Create partner", { table: "partners" }, null, row);
         const r = await supabase.from("partners").insert(row).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "partner_update": {
         const id = requireString(a.id, "id");
         const row = pick(a, ["full_name","email","phone","partner_type","parent_partner_id","status"]);
         if (!Object.keys(row).length) throw new Error("Provide at least one field to update.");
+        const current = await supabase.from("partners").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Partner not found; no changes were made.");
+        await requireWriteApproval(server, "Update partner", { table: "partners", id }, current.data, { ...current.data, ...row });
         const r = await supabase.from("partners").update(row).eq("id", id).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "partner_delete": {
         const id = requireString(a.id, "id");
+        const current = await supabase.from("partners").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Partner not found; no changes were made.");
+        await requireWriteApproval(server, "Delete partner", { table: "partners", id }, current.data, null);
         const r = await supabase.from("partners").delete().eq("id", id).select("id").single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoices_list": {
@@ -88,17 +127,69 @@ export default async function handler(req, res) {
         row.partner_id = requireString(row.partner_id, "partner_id");
         row.invoice_number = requireString(row.invoice_number, "invoice_number");
         if (typeof row.invoice_amount !== "number" || row.invoice_amount < 0) throw new Error("invoice_amount must be a non-negative number.");
+        await requireWriteApproval(server, "Create invoice", { table: "sales", partner_id: row.partner_id, invoice_number: row.invoice_number }, null, row);
         const r = await supabase.from("sales").insert(row).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoice_update": {
         const id = requireString(a.id, "id");
         const row = pick(a, ["invoice_number","invoice_date","product_description","quantity","unit_price","invoice_amount","savings_rate","notes"]);
         if (!Object.keys(row).length) throw new Error("Provide at least one field to update.");
+        const current = await supabase.from("sales").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Invoice not found; no changes were made.");
+        await requireWriteApproval(server, "Update invoice", { table: "sales", id }, current.data, { ...current.data, ...row });
         const r = await supabase.from("sales").update(row).eq("id", id).select().single(); if (r.error) throw r.error; result = r.data; break;
       }
       case "invoice_delete": {
         const id = requireString(a.id, "id");
+        const current = await supabase.from("sales").select("*").eq("id", id).maybeSingle();
+        if (current.error) throw current.error;
+        if (!current.data) throw new Error("Invoice not found; no changes were made.");
+        await requireWriteApproval(server, "Delete invoice", { table: "sales", id }, current.data, null);
         const r = await supabase.from("sales").delete().eq("id", id).select("id").single(); if (r.error) throw r.error; result = r.data; break;
+      }
+      case "referrals_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("referrals").select("id,partner_id,contact_name,email,phone,company,notes,status,created_by,created_at,updated_at").order("created_at", { ascending: false }).limit(limit);
+        if (a.partner_id) q = q.eq("partner_id", requireString(a.partner_id, "partner_id"));
+        if (a.status) q = q.eq("status", requireString(a.status, "status"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "payments_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("payments").select("id,partner_id,amount,payment_date,reference,notes,created_by,created_at").order("payment_date", { ascending: false }).limit(limit);
+        if (a.partner_id) q = q.eq("partner_id", requireString(a.partner_id, "partner_id"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "commissions_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("sale_commissions").select("id,sale_id,partner_id,panel_quantity,tier_code,commissionable_base_amount,commission_currency,commission_rate,commission_amount,rate_status,approval_status,eligibility_status,approval_comments,created_at,updated_at").order("created_at", { ascending: false }).limit(limit);
+        if (a.partner_id) q = q.eq("partner_id", requireString(a.partner_id, "partner_id"));
+        if (a.sale_id) q = q.eq("sale_id", requireString(a.sale_id, "sale_id"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "commission_payouts_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("commission_payouts").select("id,commission_id,amount,currency,status,payment_date,payment_reference,notes,created_by,paid_by,created_at,paid_at").order("created_at", { ascending: false }).limit(limit);
+        if (a.status) q = q.eq("status", requireString(a.status, "status"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "project_costs_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("sale_project_costs").select("id,sale_id,description,amount,currency,notes,created_by,created_at").order("created_at", { ascending: false }).limit(limit);
+        if (a.sale_id) q = q.eq("sale_id", requireString(a.sale_id, "sale_id"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "product_prices_list": {
+        let q = supabase.from("sunora_product_prices").select("id,panel_size,currency,unit_price,is_active,updated_at").order("panel_size", { ascending: true });
+        if (a.active_only !== false) q = q.eq("is_active", true);
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
+      }
+      case "audit_log_list": {
+        const limit = Math.min(Math.max(Number(a.limit) || 50, 1), 100);
+        let q = supabase.from("sunora_audit_log").select("id,entity_type,entity_id,action,details,actor_id,created_at").order("created_at", { ascending: false }).limit(limit);
+        if (a.entity_type) q = q.eq("entity_type", requireString(a.entity_type, "entity_type"));
+        const r = await q; if (r.error) throw r.error; result = r.data; break;
       }
       default: throw new Error("Unknown tool: " + name);
     }

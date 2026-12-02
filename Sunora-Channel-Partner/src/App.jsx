@@ -159,9 +159,93 @@ function RecruitmentSignup({ token }) {
   );
 }
 
+
+function OAuthConsent({ authorizationId, profile }) {
+  const [details, setDetails] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    async function loadAuthorization() {
+      if (!authorizationId) {
+        setError('The authorization request is missing. Return to Claude and start the connection again.');
+        return;
+      }
+      if (profile?.role !== 'admin') return;
+      try {
+        const { data, error: requestError } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (requestError) throw requestError;
+        if (!data) throw new Error('The authorization request could not be loaded.');
+        if (!('authorization_id' in data) && data.redirect_url) {
+          window.location.replace(data.redirect_url);
+          return;
+        }
+        if (active) setDetails(data);
+      } catch (err) {
+        if (active) setError(err.message || 'Unable to load the authorization request.');
+      }
+    }
+    loadAuthorization();
+    return () => { active = false; };
+  }, [authorizationId, profile?.role]);
+
+  async function decide(approved) {
+    setBusy(true);
+    setError('');
+    try {
+      const result = approved
+        ? await supabase.auth.oauth.approveAuthorization(authorizationId)
+        : await supabase.auth.oauth.denyAuthorization(authorizationId);
+      if (result.error) throw result.error;
+      if (!result.data?.redirect_url) throw new Error('The authorization server did not return a redirect URL.');
+      window.location.assign(result.data.redirect_url);
+    } catch (err) {
+      setError(err.message || 'The authorization decision could not be completed.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <img className="auth-logo" src="/sunora-logo.png" alt="Sunora" />
+        <div className="eyebrow">SECURE MCP CONNECTION</div>
+        {profile?.role !== 'admin' ? <>
+          <h1>Admin approval required</h1>
+          <p className="muted">Only an authorized SUNORA administrator can connect an AI assistant to the Channel Partner system.</p>
+          <div className="alert error">This account does not have administrator access. No access has been granted.</div>
+          <button className="secondary-btn wide" onClick={async () => { await supabase.auth.signOut(); window.location.reload(); }}>Sign out and use an admin account</button>
+        </> : <>
+          <h1>Connect {details?.client?.name || 'Claude'}</h1>
+          <p className="muted">Review this request before allowing Claude to access SUNORA Channel Partner data.</p>
+          {details ? <div className="form-stack" style={{textAlign:'left',margin:'20px 0'}}>
+            <div><strong>Application</strong><p className="muted">{details.client?.name || 'Unnamed application'}</p></div>
+            {details.client?.uri && <div><strong>Application website</strong><p className="muted">{details.client.uri}</p></div>}
+            <div><strong>Redirect address</strong><p className="muted" style={{overflowWrap:'anywhere'}}>{details.redirect_uri}</p></div>
+            <div><strong>Requested permissions</strong>
+              <ul>{(details.scope || '').split(' ').filter(Boolean).map(scope => <li key={scope}>{scope}</li>)}</ul>
+            </div>
+            <div className="alert" style={{display:'block',lineHeight:1.6}}>
+              Claude may read SUNORA partner, referral, sales, payment and commission records available to your admin account. Write actions require a separate explicit confirmation for each proposed change.
+            </div>
+          </div> : <p className="muted">{error || 'Loading authorization details…'}</p>}
+          {error && <div className="alert error">{error}</div>}
+          <div style={{display:'flex',gap:10,marginTop:18}}>
+            <button className="secondary-btn" disabled={busy || !details} onClick={() => decide(false)} style={{flex:1}}>Deny</button>
+            <button className="primary-btn" disabled={busy || !details} onClick={() => decide(true)} style={{flex:1}}>{busy ? 'Processing…' : 'Approve access'}</button>
+          </div>
+          <p className="auth-foot"><ShieldCheck size={15}/> You can revoke this app's access from your SUNORA account settings.</p>
+        </>}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const profileLoadSequence = useRef(0);
   const dataLoadSequence = useRef(0);
+  const isOAuthConsentRoute = window.location.pathname.replace(/\/+$/, '') === '/oauth/consent';
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -193,7 +277,7 @@ export default function App() {
   const [loginPartnerId, setLoginPartnerId] = useState('');
   const [loginOtp, setLoginOtp] = useState('');
   const [otpStage, setOtpStage] = useState(false);
-  const [adminLoginMode, setAdminLoginMode] = useState(false);
+  const [adminLoginMode, setAdminLoginMode] = useState(() => window.location.pathname.replace(/\/+$/, '') === '/oauth/consent');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -1552,13 +1636,13 @@ async function addPartner(e) {
       <div className="auth-page">
         <div className="auth-card">
           <img className="auth-logo" src="/sunora-logo.png" alt="Sunora" />
-          <div className="eyebrow">CHANNEL PARTNER PORTAL</div>
-          <h1>Welcome back</h1>
-          <p className="muted">Sign in to manage your Sunora partner account.</p>
-          <div style={{display:'flex',gap:8,margin:'16px 0'}}>
+          <div className="eyebrow">{isOAuthConsentRoute ? 'SECURE CLAUDE CONNECTION' : 'CHANNEL PARTNER PORTAL'}</div>
+          <h1>{isOAuthConsentRoute ? 'Admin sign-in required' : 'Welcome back'}</h1>
+          <p className="muted">{isOAuthConsentRoute ? 'Sign in with your SUNORA administrator account to review the Claude access request.' : 'Sign in to manage your Sunora partner account.'}</p>
+          {!isOAuthConsentRoute && <div style={{display:'flex',gap:8,margin:'16px 0'}}>
             <button type="button" className={!adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
             <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
-          </div>
+          </div>}
 
           <form onSubmit={signIn} className="form-stack">
             {adminLoginMode ? <>
@@ -1616,6 +1700,10 @@ async function addPartner(e) {
         <button className="secondary-btn" onClick={signOut}>Sign out</button>
       </div>
     );
+  }
+
+  if (isOAuthConsentRoute) {
+    return <OAuthConsent authorizationId={new URLSearchParams(window.location.search).get('authorization_id')} profile={profile} />;
   }
 
   const visibleNav = isStaff
