@@ -29,6 +29,13 @@ function requireString(value, field) {
   return value.trim();
 }
 
+function oauthChallenge(req, res, message, invalidToken = false) {
+  const host = req.headers["x-forwarded-host"] || req.headers.host;
+  const metadataUrl = process.env.MCP_RESOURCE_METADATA_URL || "https://" + host + "/.well-known/oauth-protected-resource";
+  res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="' + metadataUrl + '"' + (invalidToken ? ', error="invalid_token"' : ""));
+  return res.status(401).json({ error: message });
+}
+
 async function requireWriteApproval(server, operation, target, before, after) {
   const summary = JSON.stringify({ operation, target, before: before ?? null, after: after ?? null }, null, 2);
   const response = await server.elicitInput({
@@ -61,14 +68,14 @@ export default async function handler(req, res) {
 
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!token) return res.status(401).json({ error: "A SUNORA admin access token is required." });
+  if (!token) return oauthChallenge(req, res, "A SUNORA administrator sign-in is required.");
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: "Bearer " + token } }
   });
   const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData?.user) return res.status(401).json({ error: "Invalid or expired SUNORA session." });
+  if (userError || !userData?.user) return oauthChallenge(req, res, "Invalid or expired SUNORA session.", true);
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
   if (profileError || profile?.role !== "admin") return res.status(403).json({ error: "SUNORA administrator access is required." });
 
