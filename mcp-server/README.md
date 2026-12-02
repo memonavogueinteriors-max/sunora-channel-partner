@@ -17,7 +17,7 @@ Set these for Production (and Preview if needed):
 - `SUPABASE_URL`: the SUNORA Supabase project URL.
 - `SUPABASE_ANON_KEY`: the SUNORA Supabase publishable/anon key. Never use a service-role key here.
 
-Every MCP request must include `Authorization: Bearer <Supabase access token>`. The endpoint validates the token with Supabase Auth and requires `profiles.role = admin` before exposing or executing tools.
+Claude connects through Supabase OAuth 2.1 using the MCP protected-resource metadata at `/.well-known/oauth-protected-resource`. The MCP endpoint returns a standards-based `WWW-Authenticate` challenge when no valid bearer token is supplied. The endpoint validates the Supabase-issued access token and requires `profiles.role = admin` before exposing or executing tools.
 
 ## Tools
 
@@ -66,3 +66,26 @@ This implementation currently uses a **Supabase user access token supplied as an
 Never place an administrator access token in source control, a public URL, or a shared screenshot. The server validates the token with Supabase Auth and checks the user's profile role on every request. All database operations use that user's authenticated Supabase session and remain subject to Row Level Security.
 
 The additional business-domain tools in this release remain read-only. Write workflows for referrals, payments, commissions, payouts, project costs, and product prices are not yet implemented; do not claim these are writable until their application-specific business rules and tests are added.
+
+
+## Claude OAuth setup
+
+The frontend includes an administrator-only consent screen at `/oauth/consent`. Configure the SUNORA Supabase project as follows:
+
+1. In Supabase Dashboard, open **Authentication → OAuth Server** and enable OAuth 2.1.
+2. Enable **Dynamic Client Registration** so Claude can register its OAuth client.
+3. Set the **Authorization Path** to `/oauth/consent`.
+4. In **Authentication → URL Configuration**, set the Site URL to the production SUNORA Channel Partner portal origin that serves the consent page.
+5. Confirm the project uses asymmetric JWT signing (ES256 or RS256), as recommended for OAuth/MCP integrations.
+6. Deploy the frontend and MCP server after the settings are saved.
+
+The MCP resource metadata advertises the Supabase Auth issuer at `https://<project-ref>.supabase.co/auth/v1`. The server validates every user token with Supabase Auth, checks the administrator role on each request, and uses the caller's Supabase session for all database operations so existing RLS policies remain active.
+
+Do not configure Claude with a manually pasted administrator token or a service-role key. In Claude, use the remote MCP URL `https://<mcp-domain>/api/mcp`, choose **Sign in**, and allow Claude to use automatic OAuth client registration when prompted. The administrator must review and approve the SUNORA consent screen.
+
+### Verification
+
+- `GET /.well-known/oauth-protected-resource` returns JSON with the MCP resource and Supabase authorization server.
+- An unauthenticated `POST /api/mcp` returns HTTP 401 with a `WWW-Authenticate` resource metadata challenge.
+- After OAuth, only a valid SUNORA admin session can discover tools.
+- Each write operation still requires its separate explicit MCP elicitation approval; OAuth consent does not approve database writes.
