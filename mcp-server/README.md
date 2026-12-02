@@ -41,7 +41,7 @@ All operations run with the caller's authenticated Supabase session and existing
 
 ## Endpoint
 
-After deployment: `https://<your-vercel-domain>/api/mcp`
+Production MCP endpoint: `https://sunora-channel-partner-mcp-server.vercel.app/api/mcp`
 
 A successful deployment alone is not sufficient; test MCP initialization, tool discovery, admin authorization, and each read/write operation before using it in production.
 
@@ -75,7 +75,7 @@ The frontend includes an administrator-only consent screen at `/oauth/consent`. 
 1. In Supabase Dashboard, open **Authentication → OAuth Server** and enable OAuth 2.1.
 2. Enable **Dynamic Client Registration** so Claude can register its OAuth client.
 3. Set the **Authorization Path** to `/oauth/consent`.
-4. In **Authentication → URL Configuration**, set the Site URL to the production SUNORA Channel Partner portal origin that serves the consent page.
+4. In **Authentication → URL Configuration**, set the Site URL to `https://sunora-channel-partner.vercel.app/` (the SUNORA Channel Partner portal frontend).
 5. Confirm the project uses asymmetric JWT signing (ES256 or RS256), as recommended for OAuth/MCP integrations.
 6. Deploy the frontend and MCP server after the settings are saved.
 
