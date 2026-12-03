@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BadgePercent, Gift, Plus, RefreshCw, Users, CheckCircle2, CircleAlert } from 'lucide-react';
 import './owners.css';
 
@@ -41,7 +41,7 @@ export default function SunoraOwners({ supabase, userId }) {
     const row={...ownerForm,programme_year:Number(year),panel_count:Number(ownerForm.panel_count),panel_list_value_before_discount:Number(ownerForm.panel_list_value_before_discount),created_by:userId};
     const {error:e1}=await supabase.from('sunora_owners').insert(row);
     if(e1) setError(e1.message);
-    else {setNotice('Owner invitation created. The system generated the Owner ID.');setShowOwner(false);setOwnerForm({full_name:'',email:'',phone:'',business_name:'',business_category:availableCategories[0]||'Other',programme_year:year,panel_count:'4',notes:''});await load();}
+    else {setNotice('Owner invitation created. The system generated the Owner ID.');setShowOwner(false);setOwnerForm({full_name:'',email:'',phone:'',business_name:'',business_category:availableCategories[0]||'Other',programme_year:year,panel_count:'4',panel_list_value_before_discount:'0',notes:''});await load();}
     setBusy(false);
   }
   async function addReferral(e) {
