@@ -98,6 +98,11 @@ create table if not exists public.sunora_owner_referrals (
 create or replace function public.sunora_sync_owner_cashback_status()
 returns trigger language plpgsql set search_path = public as $$
 begin
+  if tg_op = 'INSERT' or new.owner_id is distinct from old.owner_id then
+    if not exists (select 1 from public.sunora_owners where id = new.owner_id and status = 'active') then
+      raise exception 'A referral can only be assigned to an active SUNORA Owner.';
+    end if;
+  end if;
   if tg_op = 'UPDATE' and old.owner_cashback_status = 'paid' and not new.invoice_paid_in_full then
     raise exception 'A paid Owner cashback cannot be reversed; correct the ledger through an audited adjustment.';
   end if;
