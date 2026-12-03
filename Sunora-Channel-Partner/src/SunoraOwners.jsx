@@ -43,7 +43,7 @@ export default function SunoraOwners({ supabase, userId }) {
 
   async function addOwner(e) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    const row={...ownerForm,programme_year:Number(year),panel_count:Number(ownerForm.panel_count),panel_list_value_before_discount:Number(ownerForm.panel_list_value_before_discount),created_by:userId};
+    const row={...ownerForm,introduced_by_owner_id:ownerForm.introduced_by_owner_id||null,programme_year:Number(year),panel_count:Number(ownerForm.panel_count),panel_list_value_before_discount:Number(ownerForm.panel_list_value_before_discount),created_by:userId};
     const {data:created,error:e1}=await supabase.from('sunora_owners').insert(row).select('id,owner_id').single();
     if(e1) setError(e1.message);
     else {
