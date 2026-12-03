@@ -91,6 +91,18 @@ create table if not exists public.sunora_owner_referrals (
 create or replace function public.sunora_sync_owner_cashback_status()
 returns trigger language plpgsql set search_path = public as $$
 begin
+  if tg_op = 'UPDATE' and old.owner_cashback_status = 'paid' and not new.invoice_paid_in_full then
+    raise exception 'A paid Owner cashback cannot be reversed; correct the ledger through an audited adjustment.';
+  end if;
+  if tg_op = 'UPDATE' and old.friend_cashback_status = 'paid' and not new.site_completed then
+    raise exception 'A paid Friend cashback cannot be reversed; correct the ledger through an audited adjustment.';
+  end if;
+  if new.owner_cashback_status = 'paid' and not new.invoice_paid_in_full then
+    raise exception 'Owner cashback cannot be marked paid before the invoice is paid in full.';
+  end if;
+  if new.friend_cashback_status = 'paid' and not new.site_completed then
+    raise exception 'Friend cashback cannot be marked paid before site completion.';
+  end if;
   if new.owner_cashback_status <> 'paid' then
     new.owner_cashback_status := case when new.invoice_paid_in_full then 'earned' else 'not_eligible' end;
   end if;
@@ -108,6 +120,9 @@ for each row execute function public.sunora_sync_owner_cashback_status();
 create index if not exists sunora_owners_year_idx on public.sunora_owners(programme_year);
 create index if not exists sunora_owner_referrals_owner_idx on public.sunora_owner_referrals(owner_id);
 create index if not exists sunora_owner_referrals_invoice_idx on public.sunora_owner_referrals(invoice_date);
+-- A friend may receive the 5% welcome cashback on their first SUNORA invoice only.
+create unique index if not exists sunora_owner_referrals_friend_email_once on public.sunora_owner_referrals(lower(friend_email)) where friend_email is not null and btrim(friend_email) <> '';
+create unique index if not exists sunora_owner_referrals_friend_phone_once on public.sunora_owner_referrals(regexp_replace(friend_phone, '\\D', '', 'g')) where friend_phone is not null and regexp_replace(friend_phone, '\\D', '', 'g') <> '';
 
 alter table public.sunora_owners enable row level security;
 alter table public.sunora_owner_referrals enable row level security;
