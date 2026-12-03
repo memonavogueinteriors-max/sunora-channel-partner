@@ -102,6 +102,18 @@ export default function SunoraOwners({ supabase, userId }) {
     if(pe)setError(pe.message);else setNotice('Bank transfer record saved and cashback marked paid.');
     await load();setBusy(false);
   }
+  async function sendBenefitNotification(o,type) {
+    const subject=window.prompt(type==='priority_event'?'Event invitation subject':type==='early_product_access'?'New SUNORA product announcement subject':'SUNORA light-plan session subject');
+    if(!subject?.trim()) return;
+    const message=window.prompt('Enter the exact message to send to '+o.full_name+'.');
+    if(!message?.trim()) return;
+    if(!window.confirm('Send this email to '+o.email+'?')) return;
+    setBusy(true);setError('');setNotice('');
+    const {data:d,error:ie}=await supabase.functions.invoke('sunora-owner-benefit-notify',{body:{owner_id:o.id,notification_type:type,subject:subject.trim(),message:message.trim()}});
+    if(ie||!d?.success)setError(d?.error||ie?.message||'Notification could not be sent.');
+    else setNotice('Notification sent and logged for '+o.full_name+'.');
+    await load();setBusy(false);
+  }
   async function updateBenefit(ownerId,patch,label) {
     setBusy(true);setError('');setNotice('');
     const {error:e1}=await supabase.from('sunora_owner_benefits').update({...patch,updated_by:userId}).eq('owner_id',ownerId);
@@ -129,11 +141,11 @@ export default function SunoraOwners({ supabase, userId }) {
     <section className="panel"><div className="panel-heading"><div><h3>Owner benefits fulfilment</h3><p>Track the non-cash programme commitments for every invited Owner. Physical and website work is not completed automatically by this tracker.</p></div></div>
       <div className="table-wrap"><table><thead><tr><th>Owner</th><th>Light-plan session</th><th>Website recognition</th><th>Experience Centre wall</th><th>Pink Diamond</th><th>Events / early access</th></tr></thead><tbody>
         {yearOwners.map(o=>{const b=benefits.find(x=>x.owner_id===o.id)||{};return <tr key={o.id}><td><b>{o.full_name}</b><small>{o.owner_id}</small></td>
-          <td><select className="referral-status-select" value={b.light_plan_status||'pending'} onChange={e=>updateBenefit(o.id,{light_plan_status:e.target.value},'Light-plan status')}><option value="pending">Pending</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option></select><input aria-label="Light-plan session date" type="datetime-local" value={b.light_plan_scheduled_at?new Date(b.light_plan_scheduled_at).toISOString().slice(0,16):''} onChange={e=>updateBenefit(o.id,{light_plan_scheduled_at:e.target.value?new Date(e.target.value).toISOString():null},'Light-plan date')}/></td>
+          <td><select className="referral-status-select" value={b.light_plan_status||'pending'} onChange={e=>updateBenefit(o.id,{light_plan_status:e.target.value},'Light-plan status')}><option value="pending">Pending</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option></select><input aria-label="Light-plan session date" type="datetime-local" value={b.light_plan_scheduled_at?new Date(b.light_plan_scheduled_at).toISOString().slice(0,16):''} onChange={e=>updateBenefit(o.id,{light_plan_scheduled_at:e.target.value?new Date(e.target.value).toISOString():null},'Light-plan date')}/><button className="mini-btn" disabled={busy||!o.email} onClick={()=>sendBenefitNotification(o,'light_plan')}>Email light-plan details</button></td>
           <td><select className="referral-status-select" value={b.website_listing_status||'pending'} onChange={e=>updateBenefit(o.id,{website_listing_status:e.target.value},'Website listing')}><option value="pending">Pending</option><option value="published">Published</option></select><input aria-label="Public Owner listing URL" placeholder="Published URL" value={b.website_listing_url||''} onChange={e=>updateBenefit(o.id,{website_listing_url:e.target.value},'Website listing URL')}/></td>
           <td><select className="referral-status-select" value={b.experience_wall_status||'pending'} onChange={e=>updateBenefit(o.id,{experience_wall_status:e.target.value},'Experience Centre display')}><option value="pending">Pending</option><option value="installed">Installed</option></select></td>
           <td><select className="referral-status-select" value={b.pink_diamond_status||'active'} onChange={e=>updateBenefit(o.id,{pink_diamond_status:e.target.value},'Pink Diamond status')}><option value="active">Active</option><option value="suspended">Suspended</option></select></td>
-          <td><select className="referral-status-select" value={b.priority_events_status||'pending'} onChange={e=>updateBenefit(o.id,{priority_events_status:e.target.value,...(e.target.value==='invited'?{priority_events_last_invited_at:new Date().toISOString()}:{})},'Priority event invitation')}><option value="pending">Pending</option><option value="invited">Invited</option></select><label className="owners-actions"><input type="checkbox" checked={b.early_product_access_enabled!==false} onChange={e=>updateBenefit(o.id,{early_product_access_enabled:e.target.checked},'Early product access')}/> Early product access</label></td>
+          <td><span className="status">{b.priority_events_status||'pending'}</span><button className="mini-btn" disabled={busy||!o.email} onClick={()=>sendBenefitNotification(o,'priority_event')}>Send event invitation</button><label className="owners-actions"><input type="checkbox" checked={b.early_product_access_enabled!==false} onChange={e=>updateBenefit(o.id,{early_product_access_enabled:e.target.checked},'Early product access')}/> Early product access</label><button className="mini-btn" disabled={busy||!o.email||b.early_product_access_enabled===false} onClick={()=>sendBenefitNotification(o,'early_product_access')}>Send product update</button></td>
         </tr>})}
       </tbody></table>{!yearOwners.length&&<div className="empty-state"><Users size={26}/><p>No Owners to fulfil for {year}.</p></div>}</div>
       <p className="form-hint">The system creates a fulfilment record automatically when an Owner is registered. Staff must still schedule sessions, publish the public listing, install the physical display and send event invitations.</p>
