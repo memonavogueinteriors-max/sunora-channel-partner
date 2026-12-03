@@ -62,3 +62,35 @@ update public.sunora_owner_referrals r set sale_id=s.id,panel_value_before_vat=c
 from public.sales s where lower(trim(r.invoice_number))=lower(trim(s.invoice_number));
 update public.sunora_owner_referrals set owner_cashback_status=case when invoice_paid_in_full then 'earned' else 'not_eligible' end where owner_cashback_status<>'paid';
 update public.sunora_owner_referrals set friend_cashback_status=case when friend_cashback_eligible and site_completed then 'earned' else 'not_eligible' end where friend_cashback_status<>'paid';
+-- Harden identity matching across either email OR phone, and never downgrade a paid cashback.
+create or replace function public.sunora_set_owner_friend_first_invoice()
+returns trigger language plpgsql security definer set search_path=public as $$
+declare v_email text; v_phone text; v_existing boolean;
+begin
+ v_email:=lower(nullif(btrim(new.friend_email),''));
+ v_phone:=nullif(regexp_replace(coalesce(new.friend_phone,''),'[^0-9]','','g'),'');
+ if v_email is null and v_phone is null then raise exception 'Friend email or phone is required.'; end if;
+ if v_email is not null then perform pg_advisory_xact_lock(hashtextextended('email:'||v_email,0)); end if;
+ if v_phone is not null then perform pg_advisory_xact_lock(hashtextextended('phone:'||v_phone,0)); end if;
+ select exists(select 1 from public.sunora_owner_referrals r where r.id<>new.id and
+ ((v_email is not null and lower(btrim(coalesce(r.friend_email,'')))=v_email)
+ or (v_phone is not null and regexp_replace(coalesce(r.friend_phone,''),'[^0-9]','','g')=v_phone))) into v_existing;
+ new.friend_cashback_eligible:=not v_existing;
+ if not new.friend_cashback_eligible then new.friend_cashback_status:='not_eligible'; new.friend_cashback_paid_at:=null; end if;
+ return new;
+end; $$;
+
+create or replace function public.sunora_sync_owner_referral_from_sale()
+returns trigger language plpgsql security definer set search_path=public as $$
+declare v_completed boolean;
+begin
+ v_completed:=coalesce(new.final_client_payment_received,false) and coalesce(new.final_deliverables_submitted,false) and coalesce(new.qc_passed,false) and coalesce(new.client_accepted,false) and new.completion_approved_at is not null;
+ update public.sunora_owner_referrals r set sale_id=new.id,
+ panel_value_before_vat=coalesce(new.panel_subtotal,r.panel_value_before_vat), currency=coalesce(new.invoice_currency,r.currency),
+ invoice_number=new.invoice_number, invoice_date=new.invoice_date,
+ invoice_paid_in_full=coalesce(new.final_client_payment_received,false), site_completed=v_completed,
+ friend_cashback_status=case when r.friend_cashback_status='paid' then 'paid' when r.friend_cashback_eligible and v_completed then 'earned' else 'not_eligible' end,
+ updated_at=now()
+ where lower(trim(r.invoice_number))=lower(trim(new.invoice_number)) or r.sale_id=new.id;
+ return new;
+end; $$;
