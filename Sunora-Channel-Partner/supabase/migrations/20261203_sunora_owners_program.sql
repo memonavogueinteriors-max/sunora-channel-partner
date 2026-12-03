@@ -12,7 +12,7 @@ create table if not exists public.sunora_owners (
   email text,
   phone text,
   business_name text,
-  business_category text not null,
+  business_category text not null check (btrim(business_category) <> ''),
   programme_year integer not null default extract(year from now())::integer,
   panel_count integer not null check (panel_count >= 4),
   panel_list_value_before_discount numeric(14,2) not null default 0 check (panel_list_value_before_discount >= 0),
@@ -132,6 +132,7 @@ create trigger sunora_owner_referral_status_sync before insert or update on publ
 for each row execute function public.sunora_sync_owner_cashback_status();
 
 create index if not exists sunora_owners_year_idx on public.sunora_owners(programme_year);
+create unique index if not exists sunora_owners_year_category_ci on public.sunora_owners(programme_year, lower(btrim(business_category)));
 create index if not exists sunora_owner_referrals_owner_idx on public.sunora_owner_referrals(owner_id);
 create index if not exists sunora_owner_referrals_invoice_idx on public.sunora_owner_referrals(invoice_date);
 -- A friend may receive the 5% welcome cashback on their first SUNORA invoice only.
