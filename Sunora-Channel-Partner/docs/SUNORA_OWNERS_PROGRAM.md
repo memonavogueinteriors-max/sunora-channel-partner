@@ -62,3 +62,5 @@
 - `sunora_public_owners` exposes only Owner ID, display name, business category and programme year for active Owners whose website listing is marked published. It contains no email, phone, or financial information. The SUNORA website still needs to consume this view and publish the page.
 - Supabase Edge Functions deployed: `sunora-owner-invite` v3 and `sunora-owner-accept` v1.
 - Build validation workflow added at `.github/workflows/owners-program-validation.yml`. Commit `bc94f0f01b77a25ba229c10c711c05693acbf696` passed `npm install` and `npm run build`; subsequent UI changes require a fresh run.
+
+- Added live Resend email delivery for priority event invitations, early product announcements and light-plan details, restricted to active Owners and audited in `sunora_owner_benefit_notifications`. Staff must supply the real event/product/session details before sending; the system does not invent them.
