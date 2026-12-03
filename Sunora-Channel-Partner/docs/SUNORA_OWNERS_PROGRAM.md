@@ -22,7 +22,7 @@
 - Cashback payment execution remains a bank-transfer step; an admin records payment only after it actually occurs.
 
 ## Remaining real-world fulfilment
-- Staff must issue the invitation and obtain/record the signed written agreement. Automated invitation email and legally binding e-signature are not implemented.
+- Invitation email is automated through the authenticated `sunora-owner-invite` Edge Function. Agreement acceptance is recorded through a single-use email token and typed electronic acknowledgement; this is not third-party identity-verified e-signature.
 - SUNORA must schedule the complimentary light-plan session.
 - Permanent public website listing and Experience Centre wall display require website/CMS and physical display work; not completed by this portal feature.
 - A per-Owner fulfilment record is now created automatically and tracks light-plan session scheduling/completion, public website listing URL/status, Experience Centre wall status, Pink Diamond status, event invitation status and early-product-access flag. These are operational tracking controls; they do not publish the website content, install the physical display, send event invitations or schedule the session automatically.
@@ -64,3 +64,14 @@
 - Build validation workflow added at `.github/workflows/owners-program-validation.yml`. Commit `bc94f0f01b77a25ba229c10c711c05693acbf696` passed `npm install` and `npm run build`; subsequent UI changes require a fresh run.
 
 - Added live Resend email delivery for priority event invitations, early product announcements and light-plan details, restricted to active Owners and audited in `sunora_owner_benefit_notifications`. Staff must supply the real event/product/session details before sending; the system does not invent them.
+
+
+## Latest security hardening and verification (3 December 2026)
+- Replaced the original public recognition view's SECURITY DEFINER access with a SECURITY INVOKER view backed by a minimal public projection table. The projection contains only Owner ID, display name, business category and programme year.
+- Anonymous access to private Owner, referral, cashback, payout, agreement, invitation-token and fulfilment tables is revoked. Only the public projection is readable anonymously.
+- Database triggers keep the public projection synchronized when an Owner becomes active/inactive or a listing is published/unpublished.
+- Added indexes for six uncovered Owner-programme foreign keys.
+- Live database verification passed: anonymous role can query the public view; anonymous role cannot read Owner base records, referrals or insert payouts; the view is marked `security_invoker=true`.
+- Transactional regression test passed: an eligible Owner appears only when active and published; the listing disappears when unpublished or inactive. Test Owner rows were rolled back; no production test records were retained.
+- Supabase security linter no longer reports the critical SECURITY DEFINER public view finding.
+- Remaining project-wide Supabase findings include leaked-password protection disabled and SECURITY DEFINER functions used by the separate Channel Partner application. The invitation-token table has RLS enabled with no client policies by design; access is restricted to trusted server roles.
