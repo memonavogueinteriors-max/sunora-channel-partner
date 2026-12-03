@@ -9,6 +9,7 @@ const categories = ['Interior Design','Architecture','Real Estate','Construction
 export default function SunoraOwners({ supabase, userId }) {
   const [owners,setOwners] = useState([]);
   const [referrals,setReferrals] = useState([]);
+  const [benefits,setBenefits] = useState([]);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
@@ -20,12 +21,13 @@ export default function SunoraOwners({ supabase, userId }) {
 
   async function load() {
     setBusy(true); setError('');
-    const [o,r] = await Promise.all([
+    const [o,r,b] = await Promise.all([
       supabase.from('sunora_owners').select('*').order('created_at',{ascending:false}),
-      supabase.from('sunora_owner_referrals').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false})
+      supabase.from('sunora_owner_referrals').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false}),
+      supabase.from('sunora_owner_benefits').select('*')
     ]);
-    if(o.error || r.error) setError(o.error?.message || r.error?.message || 'Unable to load Owners programme records.');
-    setOwners(o.data || []); setReferrals(r.data || []); setBusy(false);
+    if(o.error || r.error || b.error) setError(o.error?.message || r.error?.message || b.error?.message || 'Unable to load Owners programme records.');
+    setOwners(o.data || []); setReferrals(r.data || []); setBenefits(b.data || []); setBusy(false);
   }
   useEffect(()=>{load();},[]);
 
@@ -65,6 +67,12 @@ export default function SunoraOwners({ supabase, userId }) {
     if(e1) setError(e1.message); else {setNotice('Owner record updated.');await load();}
     setBusy(false);
   }
+  async function updateBenefit(ownerId,patch,label) {
+    setBusy(true);setError('');setNotice('');
+    const {error:e1}=await supabase.from('sunora_owner_benefits').update({...patch,updated_by:userId}).eq('owner_id',ownerId);
+    if(e1) setError(e1.message); else {setNotice(label+' updated.');await load();}
+    setBusy(false);
+  }
 
   return <div className="owners-module">
     <section className="welcome-panel"><div><div className="eyebrow">INVITATION ONLY · 25 OWNERS EACH YEAR</div><h2>SUNORA™ Owners</h2><p>Manage invited owners, direct introductions and the two cashback milestones. This programme is separate from Channel Partner commissions.</p></div><div className="welcome-sun"><Gift size={52}/></div></section>
@@ -82,6 +90,18 @@ export default function SunoraOwners({ supabase, userId }) {
         {yearOwners.map(o=><tr key={o.id}><td><b>{o.full_name}</b><small>{o.business_name||o.email||o.phone||'—'}</small></td><td className="code">{o.owner_id||'Pending ID'}</td><td>{o.business_category}</td><td>{o.panel_count}</td><td>{money(o.owner_panel_price_after_discount)}<small>15% off · saves {money(o.owner_discount_amount)}</small></td><td><span className="status">{o.status}</span></td><td>{o.agreement_signed_at?'Signed':'Pending'}</td><td><select className="referral-status-select" value={o.status} onChange={e=>updateOwner(o.id,{status:e.target.value},'Change this Owner status to '+e.target.value+'?')}><option value="invited">Invited</option><option value="active" disabled={!o.agreement_signed_at}>Active (sign agreement first)</option><option value="suspended">Suspended</option><option value="withdrawn">Withdrawn</option></select><button className="mini-btn" disabled={o.status==='active'} onClick={()=>updateOwner(o.id,{agreement_signed_at:o.agreement_signed_at?null:new Date().toISOString()},o.agreement_signed_at?'Mark agreement as unsigned?':'Confirm that the written Owner agreement has been signed?')}>{o.agreement_signed_at?'Undo signed':'Mark agreement signed'}</button></td></tr>)}
       </tbody></table>{!yearOwners.length&&<div className="empty-state"><Users size={26}/><p>No Owners have been invited for {year}.</p></div>}</div>
       <p className="form-hint">The programme enforces a maximum of 25 owner records per year, one per business category, and a minimum purchase of four panels. Confirm category eligibility and the written agreement before activating an invitation.</p>
+    </section>
+    <section className="panel"><div className="panel-heading"><div><h3>Owner benefits fulfilment</h3><p>Track the non-cash programme commitments for every invited Owner. Physical and website work is not completed automatically by this tracker.</p></div></div>
+      <div className="table-wrap"><table><thead><tr><th>Owner</th><th>Light-plan session</th><th>Website recognition</th><th>Experience Centre wall</th><th>Pink Diamond</th><th>Events / early access</th></tr></thead><tbody>
+        {yearOwners.map(o=>{const b=benefits.find(x=>x.owner_id===o.id)||{};return <tr key={o.id}><td><b>{o.full_name}</b><small>{o.owner_id}</small></td>
+          <td><select className="referral-status-select" value={b.light_plan_status||'pending'} onChange={e=>updateBenefit(o.id,{light_plan_status:e.target.value},'Light-plan status')}><option value="pending">Pending</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option></select><input aria-label="Light-plan session date" type="datetime-local" value={b.light_plan_scheduled_at?new Date(b.light_plan_scheduled_at).toISOString().slice(0,16):''} onChange={e=>updateBenefit(o.id,{light_plan_scheduled_at:e.target.value?new Date(e.target.value).toISOString():null},'Light-plan date')}/></td>
+          <td><select className="referral-status-select" value={b.website_listing_status||'pending'} onChange={e=>updateBenefit(o.id,{website_listing_status:e.target.value},'Website listing')}><option value="pending">Pending</option><option value="published">Published</option></select><input aria-label="Public Owner listing URL" placeholder="Published URL" value={b.website_listing_url||''} onChange={e=>updateBenefit(o.id,{website_listing_url:e.target.value},'Website listing URL')}/></td>
+          <td><select className="referral-status-select" value={b.experience_wall_status||'pending'} onChange={e=>updateBenefit(o.id,{experience_wall_status:e.target.value},'Experience Centre display')}><option value="pending">Pending</option><option value="installed">Installed</option></select></td>
+          <td><select className="referral-status-select" value={b.pink_diamond_status||'active'} onChange={e=>updateBenefit(o.id,{pink_diamond_status:e.target.value},'Pink Diamond status')}><option value="active">Active</option><option value="suspended">Suspended</option></select></td>
+          <td><select className="referral-status-select" value={b.priority_events_status||'pending'} onChange={e=>updateBenefit(o.id,{priority_events_status:e.target.value,...(e.target.value==='invited'?{priority_events_last_invited_at:new Date().toISOString()}:{})},'Priority event invitation')}><option value="pending">Pending</option><option value="invited">Invited</option></select><label className="owners-actions"><input type="checkbox" checked={b.early_product_access_enabled!==false} onChange={e=>updateBenefit(o.id,{early_product_access_enabled:e.target.checked},'Early product access')}/> Early product access</label></td>
+        </tr>})}
+      </tbody></table>{!yearOwners.length&&<div className="empty-state"><Users size={26}/><p>No Owners to fulfil for {year}.</p></div>}</div>
+      <p className="form-hint">The system creates a fulfilment record automatically when an Owner is registered. Staff must still schedule sessions, publish the public listing, install the physical display and send event invitations.</p>
     </section>
     <section className="panel"><div className="panel-heading"><div><h3>Direct referrals & cashback ledger</h3><p>Cashback is calculated only on SUNORA panel value before VAT; installation, frames and other works are excluded.</p></div></div>
       <div className="table-wrap"><table><thead><tr><th>Owner / friend</th><th>Invoice</th><th>Panel value</th><th>15% owner cashback</th><th>5% friend gift</th><th>Milestones / actions</th></tr></thead><tbody>
