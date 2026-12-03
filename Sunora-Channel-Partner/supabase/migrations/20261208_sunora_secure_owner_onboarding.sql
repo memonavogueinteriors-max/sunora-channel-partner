@@ -45,3 +45,14 @@ begin
 end; $$;
 revoke all on function public.sunora_accept_owner_invitation(text,text,text) from public,anon,authenticated;
 grant execute on function public.sunora_accept_owner_invitation(text,text,text) to service_role;
+
+-- Safe public recognition endpoint. Only published, active Owners are exposed.
+create or replace view public.sunora_public_owners as
+select o.owner_id,
+       coalesce(nullif(btrim(o.business_name),''),o.full_name) as display_name,
+       o.business_category,
+       o.programme_year
+from public.sunora_owners o
+join public.sunora_owner_benefits b on b.owner_id=o.id
+where o.status='active' and b.website_listing_status='published';
+grant select on public.sunora_public_owners to anon,authenticated;
