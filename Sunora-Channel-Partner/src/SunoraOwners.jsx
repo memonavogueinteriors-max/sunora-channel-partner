@@ -1,0 +1,98 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { BadgePercent, Gift, Plus, RefreshCw, Users, CheckCircle2, CircleAlert } from 'lucide-react';
+
+const money = (value, currency='AED') => new Intl.NumberFormat('en-AE', {style:'currency',currency,maximumFractionDigits:2}).format(Number(value || 0));
+const yearNow = new Date().getFullYear();
+const categories = ['Interior Design','Architecture','Real Estate','Construction','Wellness','Healthcare','Hospitality','Retail','Corporate','Other'];
+
+export default function SunoraOwners({ supabase, userId }) {
+  const [owners,setOwners] = useState([]);
+  const [referrals,setReferrals] = useState([]);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [showOwner,setShowOwner] = useState(false);
+  const [showReferral,setShowReferral] = useState(false);
+  const [year,setYear] = useState(String(yearNow));
+  const [ownerForm,setOwnerForm] = useState({full_name:'',email:'',phone:'',business_name:'',business_category:'Interior Design',programme_year:String(yearNow),panel_count:'4',notes:''});
+  const [referralForm,setReferralForm] = useState({owner_id:'',friend_name:'',friend_email:'',friend_phone:'',invoice_number:'',invoice_date:new Date().toISOString().slice(0,10),panel_description:'',panel_value_before_vat:'',currency:'AED',notes:''});
+
+  async function load() {
+    setBusy(true); setError('');
+    const [o,r] = await Promise.all([
+      supabase.from('sunora_owners').select('*').order('created_at',{ascending:false}),
+      supabase.from('sunora_owner_referrals').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false})
+    ]);
+    if(o.error || r.error) setError(o.error?.message || r.error?.message || 'Unable to load Owners programme records.');
+    setOwners(o.data || []); setReferrals(r.data || []); setBusy(false);
+  }
+  useEffect(()=>{load();},[]);
+
+  const yearOwners = owners.filter(o=>String(o.programme_year)===year);
+  const yearReferrals = referrals.filter(r=>String(owners.find(o=>o.id===r.owner_id)?.programme_year)===year);
+  const earnedOwner = yearReferrals.filter(r=>r.owner_cashback_status==='earned').reduce((s,r)=>s+Number(r.owner_cashback_amount||0),0);
+  const earnedFriend = yearReferrals.filter(r=>r.friend_cashback_status==='earned').reduce((s,r)=>s+Number(r.friend_cashback_amount||0),0);
+  const availableCategories = categories.filter(c=>!yearOwners.some(o=>o.business_category===c));
+  const ownerOptions = owners.filter(o=>o.status==='active');
+
+  async function addOwner(e) {
+    e.preventDefault(); setBusy(true); setError(''); setNotice('');
+    const row={...ownerForm,programme_year:Number(ownerForm.programme_year),panel_count:Number(ownerForm.panel_count),created_by:userId};
+    const {error:e1}=await supabase.from('sunora_owners').insert(row);
+    if(e1) setError(e1.message);
+    else {setNotice('Owner invitation created. The system generated the Owner ID.');setShowOwner(false);setOwnerForm({full_name:'',email:'',phone:'',business_name:'',business_category:availableCategories[0]||'Other',programme_year:year,panel_count:'4',notes:''});await load();}
+    setBusy(false);
+  }
+  async function addReferral(e) {
+    e.preventDefault(); setBusy(true); setError(''); setNotice('');
+    const row={...referralForm,panel_value_before_vat:Number(referralForm.panel_value_before_vat),created_by:userId};
+    const {error:e1}=await supabase.from('sunora_owner_referrals').insert(row);
+    if(e1) setError(e1.message);
+    else {setNotice('Direct referral saved. Cashback eligibility is calculated from the recorded payment and site-completion milestones.');setShowReferral(false);setReferralForm({owner_id:ownerOptions[0]?.id||'',friend_name:'',friend_email:'',friend_phone:'',invoice_number:'',invoice_date:new Date().toISOString().slice(0,10),panel_description:'',panel_value_before_vat:'',currency:'AED',notes:''});await load();}
+    setBusy(false);
+  }
+  async function updateReferral(id,patch,confirmation) {
+    if(!window.confirm(confirmation)) return;
+    setBusy(true);setError('');setNotice('');
+    const {error:e1}=await supabase.from('sunora_owner_referrals').update(patch).eq('id',id);
+    if(e1) setError(e1.message); else {setNotice('Referral milestone updated. Cashback eligibility has been recalculated.');await load();}
+    setBusy(false);
+  }
+  async function updateOwner(id,patch,confirmation) {
+    if(!window.confirm(confirmation)) return;
+    setBusy(true);setError('');
+    const {error:e1}=await supabase.from('sunora_owners').update(patch).eq('id',id);
+    if(e1) setError(e1.message); else {setNotice('Owner record updated.');await load();}
+    setBusy(false);
+  }
+
+  return <div className="owners-module">
+    <section className="welcome-panel"><div><div className="eyebrow">INVITATION ONLY · 25 OWNERS EACH YEAR</div><h2>SUNORA™ Owners</h2><p>Manage invited owners, direct introductions and the two cashback milestones. This programme is separate from Channel Partner commissions.</p></div><div className="welcome-sun"><Gift size={52}/></div></section>
+    {error&&<div className="alert error"><CircleAlert size={17}/>{error}</div>}
+    {notice&&<div className="alert success"><CheckCircle2 size={17}/>{notice}</div>}
+    <div className="owners-toolbar"><label>Programme year <select value={year} onChange={e=>setYear(e.target.value)}>{[yearNow-1,yearNow,yearNow+1].map(y=><option key={y}>{y}</option>)}</select></label><div><button className="secondary-btn" onClick={load} disabled={busy}><RefreshCw size={16}/> Refresh</button><button className="primary-btn" onClick={()=>setShowOwner(true)} disabled={busy||yearOwners.length>=25||availableCategories.length===0}><Plus size={16}/> Invite owner</button><button className="primary-btn" onClick={()=>{setReferralForm(f=>({...f,owner_id:ownerOptions[0]?.id||''}));setShowReferral(true);}} disabled={!ownerOptions.length||busy}><Plus size={16}/> Add direct referral</button></div></div>
+    <div className="stats-grid">
+      <div className="stat-card"><div className="stat-top"><span>Owners invited</span><Users size={18}/></div><strong>{yearOwners.length} / 25</strong><small>One owner per business category</small></div>
+      <div className="stat-card"><div className="stat-top"><span>Direct introductions</span><Gift size={18}/></div><strong>{yearReferrals.length}</strong><small>Owner-attributed invoices</small></div>
+      <div className="stat-card"><div className="stat-top"><span>Owner cashback earned</span><BadgePercent size={18}/></div><strong>{money(earnedOwner)}</strong><small>15% after invoice is paid in full</small></div>
+      <div className="stat-card"><div className="stat-top"><span>Friend gifts earned</span><BadgePercent size={18}/></div><strong>{money(earnedFriend)}</strong><small>5% after site completion</small></div>
+    </div>
+    <section className="panel"><div className="panel-heading"><div><h3>Owner register</h3><p>Invitation status, business category and annual eligibility</p></div></div>
+      <div className="table-wrap"><table><thead><tr><th>Owner</th><th>Owner ID</th><th>Business category</th><th>Panels</th><th>Status</th><th>Agreement</th><th>Action</th></tr></thead><tbody>
+        {yearOwners.map(o=><tr key={o.id}><td><b>{o.full_name}</b><small>{o.business_name||o.email||o.phone||'—'}</small></td><td className="code">{o.owner_id||'Pending ID'}</td><td>{o.business_category}</td><td>{o.panel_count}</td><td><span className="status">{o.status}</span></td><td>{o.agreement_signed_at?'Signed':'Pending'}</td><td><select className="referral-status-select" value={o.status} onChange={e=>updateOwner(o.id,{status:e.target.value},'Change this Owner status to '+e.target.value+'?')}><option value="invited">Invited</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="withdrawn">Withdrawn</option></select><button className="mini-btn" onClick={()=>updateOwner(o.id,{agreement_signed_at:o.agreement_signed_at?null:new Date().toISOString()},o.agreement_signed_at?'Mark agreement as unsigned?':'Confirm that the written Owner agreement has been signed?')}>{o.agreement_signed_at?'Undo signed':'Mark agreement signed'}</button></td></tr>)}
+      </tbody></table>{!yearOwners.length&&<div className="empty-state"><Users size={26}/><p>No Owners have been invited for {year}.</p></div>}</div>
+      <p className="form-hint">The programme enforces a maximum of 25 owner records per year, one per business category, and a minimum purchase of four panels. Confirm category eligibility and the written agreement before activating an invitation.</p>
+    </section>
+    <section className="panel"><div className="panel-heading"><div><h3>Direct referrals & cashback ledger</h3><p>Cashback is calculated only on SUNORA panel value before VAT; installation, frames and other works are excluded.</p></div></div>
+      <div className="table-wrap"><table><thead><tr><th>Owner / friend</th><th>Invoice</th><th>Panel value</th><th>15% owner cashback</th><th>5% friend gift</th><th>Milestones / actions</th></tr></thead><tbody>
+        {yearReferrals.map(r=><tr key={r.id}><td><b>{r.owner?.full_name||'Owner'}</b><small>{r.owner?.owner_id} → {r.friend_name}</small></td><td className="code">{r.invoice_number}<small>{r.invoice_date||'—'}</small></td><td>{money(r.panel_value_before_vat,r.currency)}</td><td className="gold-text">{money(r.owner_cashback_amount,r.currency)}<small>{r.owner_cashback_status}</small></td><td>{money(r.friend_cashback_amount,r.currency)}<small>{r.friend_cashback_status}</small></td><td><div className="owners-actions"><label><input type="checkbox" checked={r.invoice_paid_in_full} onChange={e=>updateReferral(r.id,{invoice_paid_in_full:e.target.checked},'Confirm invoice '+(e.target.checked?'paid in full':'not paid in full')+'?')}/> Invoice paid in full</label><label><input type="checkbox" checked={r.site_completed} onChange={e=>updateReferral(r.id,{site_completed:e.target.checked},'Confirm site '+(e.target.checked?'completed':'not completed')+'?')}/> Site completed</label><button className="mini-btn" disabled={r.owner_cashback_status!=='earned'} onClick={()=>updateReferral(r.id,{owner_cashback_status:'paid',owner_cashback_paid_at:new Date().toISOString()},'Confirm 15% owner cashback has actually been paid?')}>Mark 15% paid</button><button className="mini-btn" disabled={r.friend_cashback_status!=='earned'} onClick={()=>updateReferral(r.id,{friend_cashback_status:'paid',friend_cashback_paid_at:new Date().toISOString()},'Confirm 5% friend cashback has actually been paid?')}>Mark 5% paid</button></div></td></tr>)}
+      </tbody></table>{!yearReferrals.length&&<div className="empty-state"><Gift size={26}/><p>No direct referrals recorded for {year}.</p></div>}</div>
+    </section>
+    {showOwner&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowOwner(false);}}><section className="modal"><header><h2>Invite SUNORA Owner</h2><button className="icon-btn" onClick={()=>setShowOwner(false)}>×</button></header><form className="form-grid" onSubmit={addOwner}>
+      <label>Full name *<input required maxLength="120" value={ownerForm.full_name} onChange={e=>setOwnerForm(f=>({...f,full_name:e.target.value}))}/></label><label>Business name<input value={ownerForm.business_name} onChange={e=>setOwnerForm(f=>({...f,business_name:e.target.value}))}/></label><label>Email<input type="email" value={ownerForm.email} onChange={e=>setOwnerForm(f=>({...f,email:e.target.value}))}/></label><label>Phone<input value={ownerForm.phone} onChange={e=>setOwnerForm(f=>({...f,phone:e.target.value}))}/></label><label>Business category *<select required value={ownerForm.business_category} onChange={e=>setOwnerForm(f=>({...f,business_category:e.target.value}))}>{categories.map(c=><option key={c} value={c} disabled={yearOwners.some(o=>o.business_category===c)}>{c}{yearOwners.some(o=>o.business_category===c)?' (already assigned)':''}</option>)}</select></label><label>Programme year<input type="number" min={yearNow} max={yearNow+1} required value={ownerForm.programme_year} onChange={e=>setOwnerForm(f=>({...f,programme_year:e.target.value}))}/></label><label>Panel quantity *<input type="number" min="4" step="1" required value={ownerForm.panel_count} onChange={e=>setOwnerForm(f=>({...f,panel_count:e.target.value}))}/></label><label className="full-field">Notes<textarea rows="3" value={ownerForm.notes} onChange={e=>setOwnerForm(f=>({...f,notes:e.target.value}))}/></label><div className="form-hint full-field">Owner ID is generated by the database. Invitation does not mark the agreement signed or cashback earned.</div><div className="modal-actions"><button type="button" className="secondary-btn" onClick={()=>setShowOwner(false)}>Cancel</button><button className="primary-btn" disabled={busy}>{busy?'Saving…':'Create invitation'}</button></div>
+    </form></section></div>}
+    {showReferral&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowReferral(false);}}><section className="modal"><header><h2>Record direct Owner referral</h2><button className="icon-btn" onClick={()=>setShowReferral(false)}>×</button></header><form className="form-grid" onSubmit={addReferral}>
+      <label className="full-field">Referring Owner *<select required value={referralForm.owner_id} onChange={e=>setReferralForm(f=>({...f,owner_id:e.target.value}))}>{ownerOptions.map(o=><option key={o.id} value={o.id}>{o.owner_id} — {o.full_name}</option>)}</select></label><label>Friend / client name *<input required value={referralForm.friend_name} onChange={e=>setReferralForm(f=>({...f,friend_name:e.target.value}))}/></label><label>Friend email<input type="email" value={referralForm.friend_email} onChange={e=>setReferralForm(f=>({...f,friend_email:e.target.value}))}/></label><label>Friend phone<input value={referralForm.friend_phone} onChange={e=>setReferralForm(f=>({...f,friend_phone:e.target.value}))}/></label><label>Invoice number *<input required value={referralForm.invoice_number} onChange={e=>setReferralForm(f=>({...f,invoice_number:e.target.value}))}/></label><label>Invoice date<input type="date" value={referralForm.invoice_date} onChange={e=>setReferralForm(f=>({...f,invoice_date:e.target.value}))}/></label><label>Currency<select value={referralForm.currency} onChange={e=>setReferralForm(f=>({...f,currency:e.target.value}))}><option>AED</option><option>USD</option></select></label><label>Panel value before VAT *<input required type="number" min="0" step="0.01" value={referralForm.panel_value_before_vat} onChange={e=>setReferralForm(f=>({...f,panel_value_before_vat:e.target.value}))}/></label><label className="full-field">Panels / description<input value={referralForm.panel_description} onChange={e=>setReferralForm(f=>({...f,panel_description:e.target.value}))}/></label><label className="full-field">Notes<textarea rows="3" value={referralForm.notes} onChange={e=>setReferralForm(f=>({...f,notes:e.target.value}))}/></label><div className="form-hint full-field">15% is earned only after the invoice is paid in full. The friend's 5% is earned after site completion. Both rates apply to panel value before VAT only.</div><div className="modal-actions"><button type="button" className="secondary-btn" onClick={()=>setShowReferral(false)}>Cancel</button><button className="primary-btn" disabled={busy}>{busy?'Saving…':'Save referral'}</button></div>
+    </form></section></div>}
+  </div>;
+}
