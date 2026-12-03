@@ -53,8 +53,11 @@ returns trigger language plpgsql set search_path = public as $$
 declare owner_count integer;
 begin
   perform pg_advisory_xact_lock(new.programme_year);
-  select count(*) into owner_count from public.sunora_owners
-   where programme_year = new.programme_year and (tg_op = 'INSERT' or id <> new.id);
+  if tg_op = 'INSERT' then
+    select count(*) into owner_count from public.sunora_owners where programme_year = new.programme_year;
+  else
+    select count(*) into owner_count from public.sunora_owners where programme_year = new.programme_year and id <> new.id;
+  end if;
   if owner_count >= 25 then
     raise exception 'SUNORA Owners programme limit reached: maximum 25 owners per year.';
   end if;
@@ -126,7 +129,7 @@ create index if not exists sunora_owner_referrals_owner_idx on public.sunora_own
 create index if not exists sunora_owner_referrals_invoice_idx on public.sunora_owner_referrals(invoice_date);
 -- A friend may receive the 5% welcome cashback on their first SUNORA invoice only.
 create unique index if not exists sunora_owner_referrals_friend_email_once on public.sunora_owner_referrals(lower(friend_email)) where friend_email is not null and btrim(friend_email) <> '';
-create unique index if not exists sunora_owner_referrals_friend_phone_once on public.sunora_owner_referrals(regexp_replace(friend_phone, '\\D', '', 'g')) where friend_phone is not null and regexp_replace(friend_phone, '\\D', '', 'g') <> '';
+create unique index if not exists sunora_owner_referrals_friend_phone_once on public.sunora_owner_referrals(regexp_replace(friend_phone, '[^0-9]', '', 'g')) where friend_phone is not null and regexp_replace(friend_phone, '\\D', '', 'g') <> '';
 
 alter table public.sunora_owners enable row level security;
 alter table public.sunora_owner_referrals enable row level security;
