@@ -25,11 +25,12 @@
 - Staff must issue the invitation and obtain/record the signed written agreement. Automated invitation email and legally binding e-signature are not implemented.
 - SUNORA must schedule the complimentary light-plan session.
 - Permanent public website listing and Experience Centre wall display require website/CMS and physical display work; not completed by this portal feature.
-- Priority event invitations and early product access require operational fulfilment.
+- A per-Owner fulfilment record is now created automatically and tracks light-plan session scheduling/completion, public website listing URL/status, Experience Centre wall status, Pink Diamond status, event invitation status and early-product-access flag. These are operational tracking controls; they do not publish the website content, install the physical display, send event invitations or schedule the session automatically.
 - Admin confirms the bank transfer before marking cashback paid.
 
 ## Validation / release
-- Automation migration is applied to the configured SUNORA Supabase project and included in this feature branch.
+- Sales/cashback automation and Owner-benefit fulfilment migrations are applied to the configured SUNORA Supabase project and included in this feature branch.
+- The Owners admin UI includes controls for the fulfilment tracker.
 - Application changes remain in PR #31, not merged to production.
 - Preview admin workflow and end-to-end sales milestone testing remain required before release.
 - Do not create fictitious production Owners, referrals, invoices, payments or signed agreements as test data.
