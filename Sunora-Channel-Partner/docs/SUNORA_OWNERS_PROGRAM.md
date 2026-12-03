@@ -34,3 +34,10 @@
 - Application changes remain in PR #31, not merged to production.
 - Preview admin workflow and end-to-end sales milestone testing remain required before release.
 - Do not create fictitious production Owners, referrals, invoices, payments or signed agreements as test data.
+
+
+### Owner invitation email
+- Added a separate `sunora-owner-invite` Supabase Edge Function. It requires an authenticated admin, validates the Owner record, sends a branded invitation through the existing Resend server secret, and records sent/failed status.
+- Owner registration now attempts to send the invitation automatically when an email address is provided; the register also has a resend control.
+- The invitation email explains the programme terms and clarifies that benefits remain subject to the signed agreement and purchase requirements.
+- Delivery has not yet been tested with a real recipient. It depends on the existing `RESEND_API_KEY` and verified `info@sunora.ae` sender configuration.
