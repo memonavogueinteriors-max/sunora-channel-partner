@@ -41,3 +41,14 @@
 - Owner registration now attempts to send the invitation automatically when an email address is provided; the register also has a resend control.
 - The invitation email explains the programme terms and clarifies that benefits remain subject to the signed agreement and purchase requirements.
 - Delivery has not yet been tested with a real recipient. It depends on the existing `RESEND_API_KEY` and verified `info@sunora.ae` sender configuration.
+
+
+## Additional PDF requirements implemented (development branch)
+- Owner quotation preview now calculates the 15% panel discount, shipping-included panel value, frame/installation charges (AED 2,000 for one frame; AED 1,500 per frame for multiple frames; AED 2,000 per frame when ceiling height exceeds 3m), 5% VAT and total. Final quotation remains subject to site measurement and SUNORA confirmation.
+- Added a versioned written Owner agreement acceptance record with agreement text, typed signer name, typed signature, timestamp and admin user. The admin UI records acceptance before allowing the existing activation gate. This is a typed acknowledgement, not a third-party identity-verified e-signature.
+- Added friend-to-Owner invitation entry from a direct referral. The new Owner record preserves the referring Owner relationship and uses the same annual cap/category/minimum-panel rules and separate Owner invitation email.
+- Added immutable-by-UI payout audit rows for Owner 15% and Friend 5% bank transfers. Database validation checks eligibility, exact calculated amount, currency and duplicate paid status before recording the transfer and marking the corresponding cashback paid.
+- Added an admin bank-transfer audit table.
+- Supabase migration `sunora_owner_agreements_and_payout_audit` and friend attribution migration are applied. Verification returned both new tables, all required Owner agreement/referrer columns, and the payout trigger. Current production data contains zero Owner, referral or payout records.
+- Remaining operational dependencies: actual bank transfers must be made by SUNORA staff and then recorded; the website Owners list must be published in the sunora.ae CMS; the physical Experience Centre wall must be installed; light-plan sessions and event invitations must be delivered by the SUNORA team. A third-party e-sign provider and Owner self-service authenticated portal have not been connected.
+- Build/browser verification remains blocked until Vercel access exposes the correct project; no production deployment has been made.
