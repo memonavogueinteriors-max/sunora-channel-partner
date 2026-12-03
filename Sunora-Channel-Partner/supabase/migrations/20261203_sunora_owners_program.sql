@@ -31,7 +31,7 @@ create table if not exists public.sunora_owners (
 );
 
 create or replace function public.sunora_assign_owner_id()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql set search_path = public as $
 declare next_num integer;
 begin
   if new.owner_id is null then
@@ -142,6 +142,10 @@ alter table public.sunora_owners enable row level security;
 alter table public.sunora_owner_referrals enable row level security;
 alter table public.sunora_owner_year_sequences enable row level security;
 revoke all on public.sunora_owner_year_sequences from anon, authenticated;
+grant select, insert, update on public.sunora_owner_year_sequences to authenticated;
+drop policy if exists "sunora owner sequence admin only" on public.sunora_owner_year_sequences;
+create policy "sunora owner sequence admin only" on public.sunora_owner_year_sequences for all to authenticated
+using (public.current_user_role() = 'admin') with check (public.current_user_role() = 'admin');
 
 drop policy if exists "sunora owners staff read" on public.sunora_owners;
 create policy "sunora owners staff read" on public.sunora_owners for select to authenticated
