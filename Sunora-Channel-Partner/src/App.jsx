@@ -1,9 +1,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import SunoraOwners from './SunoraOwners.jsx';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
 import {
-  Sun, LayoutDashboard, Users, GitBranch, ReceiptText, Wallet,
+  Sun, LayoutDashboard, Users, GitBranch, ReceiptText, Wallet, Gift,
   CreditCard, FileSpreadsheet, LogOut, Search, Plus, RefreshCw,
   Menu, X, ArrowUpRight, TrendingUp, UserRound, Download,
   ShieldCheck, CircleAlert, CheckCircle2, BadgePercent, Calculator,
@@ -1712,7 +1713,7 @@ async function addPartner(e) {
         ...(isStaff ? [{ name: 'Profit Payouts', icon: CreditCard }] : []),
         { name: 'Referrals', icon: GitBranch },
         ...(profile ? [{ name: 'Notifications', icon: Bell }] : []),
-        ...(isAdmin ? [{ name: 'Monthly Reports', icon: ChartNoAxesCombined }] : [])
+        ...(isAdmin ? [{ name: 'SUNORA Owners', icon: Gift }, { name: 'Monthly Reports', icon: ChartNoAxesCombined }] : [])
       ]
     : [
         { name: 'Dashboard', icon: LayoutDashboard },
@@ -1828,6 +1829,8 @@ async function addPartner(e) {
             <button className="alert-close" onClick={() => setError('')}><X size={15} /></button>
           </div>
         )}
+
+        {tab === 'SUNORA Owners' && isAdmin && <SunoraOwners supabase={supabase} userId={session?.user?.id} />}
 
         {tab === 'Dashboard' && (
           <>
