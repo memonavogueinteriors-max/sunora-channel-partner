@@ -52,3 +52,13 @@
 - Supabase migration `sunora_owner_agreements_and_payout_audit` and friend attribution migration are applied. Verification returned both new tables, all required Owner agreement/referrer columns, and the payout trigger. Current production data contains zero Owner, referral or payout records.
 - Remaining operational dependencies: actual bank transfers must be made by SUNORA staff and then recorded; the website Owners list must be published in the sunora.ae CMS; the physical Experience Centre wall must be installed; light-plan sessions and event invitations must be delivered by the SUNORA team. A third-party e-sign provider and Owner self-service authenticated portal have not been connected.
 - Build/browser verification remains blocked until Vercel access exposes the correct project; no production deployment has been made.
+
+
+## Secure onboarding and public recognition endpoint
+- Owner invitation emails now contain a random 256-bit, single-use token. Only its SHA-256 hash is stored in `sunora_owner_invitation_tokens`; the token expires after seven days.
+- `sunora-owner-accept` validates the token and records agreement acceptance through a transactional database RPC. The signer name must match the invited Owner record. This is an email-link-based typed electronic acknowledgement, not a third-party identity-verified signature.
+- Owner activation is now database-gated on agreement acceptance, confirmed purchase invoice and at least four panels.
+- Friend-to-Owner invitation is enabled only after their first eligible referral reaches site-completed / friend-cashback-earned status.
+- `sunora_public_owners` exposes only Owner ID, display name, business category and programme year for active Owners whose website listing is marked published. It contains no email, phone, or financial information. The SUNORA website still needs to consume this view and publish the page.
+- Supabase Edge Functions deployed: `sunora-owner-invite` v3 and `sunora-owner-accept` v1.
+- Build validation workflow added at `.github/workflows/owners-program-validation.yml`. Commit `bc94f0f01b77a25ba229c10c711c05693acbf696` passed `npm install` and `npm run build`; subsequent UI changes require a fresh run.
