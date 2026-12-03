@@ -26,7 +26,8 @@ create table if not exists public.sunora_owners (
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (programme_year, business_category)
+  unique (programme_year, business_category),
+  check (status <> 'active' or agreement_signed_at is not null)
 );
 
 create or replace function public.sunora_assign_owner_id()
@@ -74,6 +75,7 @@ create table if not exists public.sunora_owner_referrals (
   friend_name text not null,
   friend_email text,
   friend_phone text,
+  constraint sunora_owner_referral_friend_contact check (nullif(btrim(friend_email),'') is not null or nullif(btrim(friend_phone),'') is not null),
   invoice_number text not null unique,
   invoice_date date,
   panel_description text,
