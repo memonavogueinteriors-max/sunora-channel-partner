@@ -26,8 +26,8 @@ export default function SunoraOwners({ supabase, userId }) {
       supabase.from('sunora_owner_referrals').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false}),
       supabase.from('sunora_owner_benefits').select('*'),\n      supabase.from('sunora_owner_cashback_payouts').select('*').order('paid_at',{ascending:false})
     ]);
-    if(o.error || r.error || b.error) setError(o.error?.message || r.error?.message || b.error?.message || 'Unable to load Owners programme records.');
-    setOwners(o.data || []); setReferrals(r.data || []); setBenefits(b.data || []); setBusy(false);
+    if(o.error || r.error || b.error || p.error) setError(o.error?.message || r.error?.message || b.error?.message || p.error?.message || 'Unable to load Owners programme records.');
+    setOwners(o.data || []); setReferrals(r.data || []); setBenefits(b.data || []); setPayouts(p.data || []); setBusy(false);
   }
   useEffect(()=>{load();},[]);
 
