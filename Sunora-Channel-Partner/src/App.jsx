@@ -1,6 +1,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SunoraOwners from './SunoraOwners.jsx';
+import OwnerInvitationAcceptance from './OwnerInvitationAcceptance.jsx';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
 import {
@@ -161,6 +162,7 @@ function RecruitmentSignup({ token }) {
 }
 
 export default function App() {
+  const ownerInviteToken = new URLSearchParams(window.location.search).get('owner-invite');
   const profileLoadSequence = useRef(0);
   const dataLoadSequence = useRef(0);
   const [session, setSession] = useState(null);
@@ -270,9 +272,10 @@ export default function App() {
     const query = new URLSearchParams(window.location.search);
     const inviteEntry = query.has('partner-invite');
     const recruitEntry = query.has('recruit');
-    if (inviteEntry || recruitEntry) {
+    const ownerInviteEntry = query.has('owner-invite');
+    if (inviteEntry || recruitEntry || ownerInviteEntry) {
       // Preserve recruitment token in URL until route renders RecruitmentSignup.
-      if (inviteEntry && !recruitEntry) window.history.replaceState({}, '', window.location.pathname);
+      if (inviteEntry && !recruitEntry && !ownerInviteEntry) window.history.replaceState({}, '', window.location.pathname);
       supabase.auth.signOut().then(() => {
         setSession(null);
         setProfile(null);
@@ -1635,6 +1638,8 @@ async function addPartner(e) {
       ];
 
   const unreadNotificationCount = notifications.filter(n => !n.read_at).length;
+
+  if (ownerInviteToken) return <OwnerInvitationAcceptance token={ownerInviteToken} />;
 
   return (
     <div className="app-shell">
