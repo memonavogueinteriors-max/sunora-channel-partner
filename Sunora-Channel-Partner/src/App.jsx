@@ -288,7 +288,8 @@ export default function App() {
     } else {
       supabase.auth.getSession().then(({ data }) => {
         setSession(data.session);
-        if (data.session) loadProfile(data.session.user.id);
+        if (data.session?.user?.app_metadata?.role === 'owner' || data.session?.user?.app_metadata?.roles?.includes('owner')) { setProfile(null); setLoading(false); }
+        else if (data.session) loadProfile(data.session.user.id);
         else setLoading(false);
       });
     }
@@ -303,7 +304,8 @@ export default function App() {
           setTab('Dashboard');
           setProfile(null);
         }
-        loadProfile(next.user.id);
+        if (next.user?.app_metadata?.role === 'owner' || next.user?.app_metadata?.roles?.includes('owner')) { setProfile(null); setLoading(false); }
+        else loadProfile(next.user.id);
       } else {
         setProfile(null);
         setPartners([]);
@@ -467,7 +469,7 @@ export default function App() {
       if (ownerLoginMode) {
         const { data: ownerAuth, error: ownerError } = await supabase.auth.signInWithPassword({ email: ownerEmail.trim(), password: ownerPassword });
         if (ownerError) throw ownerError;
-        if (ownerAuth.user?.app_metadata?.role !== 'owner' || !ownerAuth.user?.app_metadata?.owner_id) {
+        if (!(ownerAuth.user?.app_metadata?.role === 'owner' || ownerAuth.user?.app_metadata?.roles?.includes('owner')) || !ownerAuth.user?.app_metadata?.owner_id) {
           await supabase.auth.signOut();
           throw new Error('This account is not registered as a SUNORA Owner account.');
         }
@@ -1567,7 +1569,7 @@ async function addPartner(e) {
     );
   }
 
-  if (session?.user?.app_metadata?.role === 'owner') return <SunoraOwnerDashboard supabase={supabase} session={session} onSignOut={signOut} />;
+  if (session?.user?.app_metadata?.role === 'owner' || session?.user?.app_metadata?.roles?.includes('owner')) return <SunoraOwnerDashboard supabase={supabase} session={session} onSignOut={signOut} />;
 
   if (!session) {
     return (
