@@ -3,7 +3,7 @@ import {Gift,Users,Wallet,CalendarDays,LogOut,RefreshCw,Sun,ShieldCheck,Copy,Sha
 import './sunora-owner-dashboard.css';
 const cash=(v,c='AED')=>new Intl.NumberFormat('en-AE',{style:'currency',currency:c,maximumFractionDigits:2}).format(Number(v||0));
 export default function SunoraOwnerDashboard({supabase,session,onSignOut}){
- const [owner,setOwner]=useState(null),[referrals,setReferrals]=useState([]),[benefits,setBenefits]=useState(null),[payouts,setPayouts]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [owner,setOwner]=useState(null),[referrals,setReferrals]=useState([]),[benefits,setBenefits]=useState(null),[payouts,setPayouts]=useState([]),[leads,setLeads]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [copied,setCopied]=useState(false);
  const [settingPassword,setSettingPassword]=useState(new URLSearchParams(window.location.search).has('owner-set-password') || new URLSearchParams(window.location.hash.replace(/^#/,'')).get('type')==='recovery');
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[passwordMessage,setPasswordMessage]=useState(''),[passwordBusy,setPasswordBusy]=useState(false);
