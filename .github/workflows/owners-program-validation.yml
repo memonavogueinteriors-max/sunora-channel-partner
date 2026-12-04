@@ -1,0 +1,21 @@
+name: Owners programme validation
+on:
+  push:
+    branches: [feature/sunora-owners-program-main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Sunora-Channel-Partner/**'
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Sunora-Channel-Partner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build

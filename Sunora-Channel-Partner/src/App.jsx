@@ -1,9 +1,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import SunoraOwners from './SunoraOwners.jsx';
+import SunoraOwnerDashboard from './SunoraOwnerDashboard.jsx';
+import OwnerInvitationAcceptance from './OwnerInvitationAcceptance.jsx';
+import OwnerPasswordSetup from './OwnerPasswordSetup.jsx';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
 import {
-  Sun, LayoutDashboard, Users, GitBranch, ReceiptText, Wallet,
+  Sun, LayoutDashboard, Users, GitBranch, ReceiptText, Wallet, Gift,
   CreditCard, FileSpreadsheet, LogOut, Search, Plus, RefreshCw,
   Menu, X, ArrowUpRight, TrendingUp, UserRound, Download,
   ShieldCheck, CircleAlert, CheckCircle2, BadgePercent, Calculator,
@@ -107,6 +111,33 @@ function inMonth(date, month) {
   return Boolean(date && month && String(date).slice(0, 7) === month);
 }
 
+
+function OwnerReferralCapture({ ownerCode }) {
+  const [form,setForm]=useState({friend_name:'',friend_email:'',friend_phone:'',message:''});
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(false);
+  async function submit(e){
+    e.preventDefault();setBusy(true);setError('');
+    const {data,error:invokeError}=await supabase.functions.invoke('sunora-owner-referral-lead',{body:{owner_id:ownerCode,...form}});
+    if(invokeError||!data?.success){setError(data?.error||invokeError?.message||'Unable to send your introduction. Please try again.');setBusy(false);return;}
+    setSuccess(true);setBusy(false);
+  }
+  return <div className="auth-page"><section className="auth-card">
+   <img className="auth-logo" src="/sunora-logo.png" alt="SUNORA™"/>
+   <div className="eyebrow">A PERSONAL INTRODUCTION · SUNORA™ OWNERS</div>
+   {success?<><h1>Thank you.</h1><p className="muted">Your introduction has been securely recorded for SUNORA™. Our team will contact you. The Owner will receive credit only for this direct introduction, subject to programme terms.</p><a className="primary-btn wide" href="https://www.sunora.ae" target="_blank" rel="noreferrer">Explore SUNORA™</a></>:<>
+    <h1>Discover SUNORA™</h1><p className="muted">You were personally introduced by a SUNORA™ Owner. Leave your details and our team will help with product information, a consultation or a visit.</p>
+    <form className="form-stack" onSubmit={submit}>
+     <label>Your full name *<input required maxLength="120" value={form.friend_name} onChange={e=>setForm(v=>({...v,friend_name:e.target.value}))}/></label>
+     <label>Email address<input type="email" maxLength="254" value={form.friend_email} onChange={e=>setForm(v=>({...v,friend_email:e.target.value}))}/></label>
+     <label>Phone / WhatsApp<input maxLength="40" value={form.friend_phone} onChange={e=>setForm(v=>({...v,friend_phone:e.target.value}))}/></label>
+     <label>What would you like to know? (optional)<textarea rows="3" maxLength="1000" value={form.message} onChange={e=>setForm(v=>({...v,message:e.target.value}))} placeholder="Home, office, consultation or product details"/></label>
+     {error&&<div className="alert error">{error}</div>}
+     <button className="primary-btn wide" disabled={busy}>{busy?'Sending securely…':'Send my introduction'}</button>
+    </form><p className="auth-foot"><ShieldCheck size={15}/> Your details are shared with SUNORA™ to respond to this enquiry.</p>
+   </>}
+  </section></div>;
+}
+
 function RecruitmentSignup({ token }) {
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', partner_type: 'Other' });
   const [busy, setBusy] = useState(false);
@@ -160,6 +191,8 @@ function RecruitmentSignup({ token }) {
 }
 
 export default function App() {
+  const ownerInviteToken = new URLSearchParams(window.location.search).get('owner-invite');
+  const ownerPasswordSetup = new URLSearchParams(window.location.search).has('owner-set-password') || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'recovery';
   const profileLoadSequence = useRef(0);
   const dataLoadSequence = useRef(0);
   const [session, setSession] = useState(null);
@@ -194,6 +227,9 @@ export default function App() {
   const [loginOtp, setLoginOtp] = useState('');
   const [otpStage, setOtpStage] = useState(false);
   const [adminLoginMode, setAdminLoginMode] = useState(false);
+  const [ownerLoginMode, setOwnerLoginMode] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -269,9 +305,10 @@ export default function App() {
     const query = new URLSearchParams(window.location.search);
     const inviteEntry = query.has('partner-invite');
     const recruitEntry = query.has('recruit');
-    if (inviteEntry || recruitEntry) {
+    const ownerInviteEntry = query.has('owner-invite');
+    if (inviteEntry || recruitEntry || ownerInviteEntry) {
       // Preserve recruitment token in URL until route renders RecruitmentSignup.
-      if (inviteEntry && !recruitEntry) window.history.replaceState({}, '', window.location.pathname);
+      if (inviteEntry && !recruitEntry && !ownerInviteEntry) window.history.replaceState({}, '', window.location.pathname);
       supabase.auth.signOut().then(() => {
         setSession(null);
         setProfile(null);
@@ -280,7 +317,8 @@ export default function App() {
     } else {
       supabase.auth.getSession().then(({ data }) => {
         setSession(data.session);
-        if (data.session) loadProfile(data.session.user.id);
+        if (data.session?.user?.app_metadata?.role === 'owner' || data.session?.user?.app_metadata?.roles?.includes('owner')) { setProfile(null); setLoading(false); }
+        else if (data.session) loadProfile(data.session.user.id);
         else setLoading(false);
       });
     }
@@ -295,7 +333,8 @@ export default function App() {
           setTab('Dashboard');
           setProfile(null);
         }
-        loadProfile(next.user.id);
+        if (next.user?.app_metadata?.role === 'owner' || next.user?.app_metadata?.roles?.includes('owner')) { setProfile(null); setLoading(false); }
+        else loadProfile(next.user.id);
       } else {
         setProfile(null);
         setPartners([]);
@@ -456,7 +495,14 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      if (adminLoginMode) {
+      if (ownerLoginMode) {
+        const { data: ownerAuth, error: ownerError } = await supabase.auth.signInWithPassword({ email: ownerEmail.trim(), password: ownerPassword });
+        if (ownerError) throw ownerError;
+        if (!(ownerAuth.user?.app_metadata?.role === 'owner' || ownerAuth.user?.app_metadata?.roles?.includes('owner')) || !ownerAuth.user?.app_metadata?.owner_id) {
+          await supabase.auth.signOut();
+          throw new Error('This account is not registered as a SUNORA Owner account.');
+        }
+      } else if (adminLoginMode) {
         const { data: authData, error: passwordError } = await supabase.auth.signInWithPassword({ email: adminEmail.trim(), password: adminPassword });
         if (passwordError) throw passwordError;
         const { data: adminProfile, error: roleError } = await supabase.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
@@ -483,7 +529,7 @@ export default function App() {
         if (sessionError) throw sessionError;
       }
     } catch (err) {
-      setError(adminLoginMode ? (err.message || 'Admin sign-in failed. Check your email and password.') : 'Unable to complete verification. Please check the Partner ID or code and try again.');
+      setError((adminLoginMode || ownerLoginMode) ? (err.message || 'Sign-in failed. Check your email and password.') : 'Unable to complete verification. Please check the Partner ID or code and try again.');
     } finally {
       setBusy(false);
     }
@@ -1535,8 +1581,16 @@ async function addPartner(e) {
 
   if (!isSupabaseConfigured) return <SetupScreen />;
 
-  const recruitToken = new URLSearchParams(window.location.search).get('recruit');
+  const inviteParams = new URLSearchParams(window.location.search);
+  const recruitToken = inviteParams.get('recruit');
   if (recruitToken) return <RecruitmentSignup token={recruitToken}/>;
+  const ownerReferralCode = inviteParams.get('owner-ref');
+  if (ownerReferralCode) return <OwnerReferralCapture ownerCode={ownerReferralCode}/>;
+
+  // Public Owner acceptance must render before auth/loading/profile guards.
+  // The emailed single-use token is the authorization for this public route.
+  if (ownerInviteToken) return <OwnerInvitationAcceptance token={ownerInviteToken} />;
+  if (ownerPasswordSetup) return <OwnerPasswordSetup supabase={supabase} />;
 
   if (loading) {
     return (
@@ -1547,6 +1601,8 @@ async function addPartner(e) {
     );
   }
 
+  if (session?.user?.app_metadata?.role === 'owner' || session?.user?.app_metadata?.roles?.includes('owner')) return <SunoraOwnerDashboard supabase={supabase} session={session} onSignOut={signOut} />;
+
   if (!session) {
     return (
       <div className="auth-page">
@@ -1555,13 +1611,17 @@ async function addPartner(e) {
           <div className="eyebrow">CHANNEL PARTNER PORTAL</div>
           <h1>Welcome back</h1>
           <p className="muted">Sign in to manage your Sunora partner account.</p>
-          <div style={{display:'flex',gap:8,margin:'16px 0'}}>
-            <button type="button" className={!adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
-            <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
+          <div style={{display:'flex',gap:8,margin:'16px 0',flexWrap:'wrap'}}>
+            <button type="button" className={!adminLoginMode&&!ownerLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOwnerLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
+            <button type="button" className={ownerLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setOwnerLoginMode(true);setAdminLoginMode(false);setOtpStage(false);setError('');}} style={{flex:1}}>Owner Login</button>
+            <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOwnerLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
           </div>
 
           <form onSubmit={signIn} className="form-stack">
-            {adminLoginMode ? <>
+            {ownerLoginMode ? <>
+              <label>Owner Email<input type="email" required value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} autoComplete="username" placeholder="Owner email"/></label>
+              <label>Password<input type="password" required value={ownerPassword} onChange={e=>setOwnerPassword(e.target.value)} autoComplete="current-password" placeholder="Owner password"/></label>
+            </> : adminLoginMode ? <>
               <label>Admin Email<input type="email" required value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} autoComplete="username" placeholder="Admin email"/></label>
               <label>Password<input type="password" required value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} autoComplete="current-password" placeholder="Admin password"/></label>
             </> : !otpStage ? <label>
@@ -1593,13 +1653,13 @@ async function addPartner(e) {
             {error && <div className="alert error"><CircleAlert size={17}/>{error}</div>}
 
             <button className="primary-btn wide" disabled={busy}>
-              {busy ? 'Signing in…' : adminLoginMode ? 'Sign in as Admin' : (otpStage ? 'Verify & sign in' : 'Send verification code')}
+              {busy ? 'Signing in…' : ownerLoginMode ? 'Sign in as Owner' : adminLoginMode ? 'Sign in as Admin' : (otpStage ? 'Verify & sign in' : 'Send verification code')}
             </button>
           </form>
 
           {!adminLoginMode && otpStage && <button type="button" className="text-btn" onClick={() => { setOtpStage(false); setLoginOtp(''); setError(''); }}>Back to Partner ID</button>}
           <p className="auth-foot">
-            <ShieldCheck size={15} /> {adminLoginMode ? 'Admin access · Email and password' : 'Secure access · Password-free verification'}
+            <ShieldCheck size={15} /> {ownerLoginMode ? 'Private Owner access · Email and password' : adminLoginMode ? 'Admin access · Email and password' : 'Secure partner access · Password-free verification'}
           </p>
         </div>
       </div>
@@ -1624,7 +1684,7 @@ async function addPartner(e) {
         ...(isStaff ? [{ name: 'Profit Payouts', icon: CreditCard }] : []),
         { name: 'Referrals', icon: GitBranch },
         ...(profile ? [{ name: 'Notifications', icon: Bell }] : []),
-        ...(isAdmin ? [{ name: 'Monthly Reports', icon: ChartNoAxesCombined }] : [])
+        ...(isAdmin ? [{ name: 'SUNORA Owners', icon: Gift }, { name: 'Monthly Reports', icon: ChartNoAxesCombined }] : [])
       ]
     : [
         { name: 'Dashboard', icon: LayoutDashboard },
@@ -1740,6 +1800,8 @@ async function addPartner(e) {
             <button className="alert-close" onClick={() => setError('')}><X size={15} /></button>
           </div>
         )}
+
+        {tab === 'SUNORA Owners' && isAdmin && <SunoraOwners supabase={supabase} userId={session?.user?.id} />}
 
         {tab === 'Dashboard' && (
           <>

@@ -1,0 +1,15 @@
+.owners-module{display:grid;gap:22px}
+.owners-toolbar{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+.owners-toolbar>div{display:flex;gap:8px;flex-wrap:wrap}
+.owners-toolbar label{display:grid;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
+.owners-toolbar select{min-width:120px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+.owners-actions{display:grid;gap:7px;min-width:180px}
+.owners-actions label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.owners-actions input{accent-color:var(--gold)}
+.owners-actions .mini-btn{width:max-content}
+.owners-module .panel{margin:0}
+.owners-module .table-wrap{overflow-x:auto}
+.owners-module table{min-width:850px}
+.owners-module td small{display:block;margin-top:3px}
+.owners-module .form-hint{margin-top:14px}
+@media(max-width:760px){.owners-toolbar{align-items:stretch}.owners-toolbar>div{display:grid;grid-template-columns:1fr}.owners-toolbar>div button{justify-content:center}.owners-module .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
