@@ -8,6 +8,7 @@ export default function OwnerPasswordSetup({supabase}){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [saved,setSaved]=useState(false);
+ const [emailSent,setEmailSent]=useState(false);
  useEffect(()=>{
   let alive=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{
@@ -49,6 +50,13 @@ export default function OwnerPasswordSetup({supabase}){
   })();
   return()=>{alive=false;subscription.unsubscribe();};
  },[supabase]);
+ async function resend(){
+  setBusy(true);setError('');setEmailSent(false);
+  const {error:sendError}=await supabase.auth.resetPasswordForEmail('memonaaslam00@gmail.com',{redirectTo:'https://sunora-channel-partner.vercel.app/?owner-set-password=1'});
+  setBusy(false);
+  if(sendError){setError(sendError.message);return;}
+  setEmailSent(true);
+ }
  async function submit(e){
   e.preventDefault();setError('');
   if(password.length<10){setError('Please use at least 10 characters.');return;}
@@ -63,6 +71,6 @@ export default function OwnerPasswordSetup({supabase}){
  }
  return <main className="sunora-owner-page"><section className="owner-panel" style={{maxWidth:520,margin:'10vh auto',padding:28}}>
   <div className="owner-brand" style={{marginBottom:24}}><img src="/sunora-logo.png" alt="SUNORA™"/><span>OWNERS PRIVATE PORTAL</span></div>
-  {loading?<><h1>Verifying your secure link…</h1><p>Please wait while SUNORA™ verifies your password setup link.</p></>:saved?<><h1>Password created successfully</h1><p>Your SUNORA™ Owner password is saved. You can now enter your private Owner dashboard.</p><button className="owner-out" onClick={()=>{window.location.replace('/');}}>Continue to Owner Portal</button></>:!session?<><h1>Secure link not active</h1><div className="owner-alert">{error||'This password setup link could not establish a secure session. It may have expired or already been used.'}</div><p>Request a fresh Owner password setup email and open the newest email on this device.</p><a className="owner-out" href="/" style={{display:'inline-flex',textDecoration:'none'}}>Go to Owner Login</a></>:<><h1>Create your Owner password</h1><p>Choose a password of at least 10 characters for your private SUNORA™ Owner portal.</p>{error&&<div className="owner-alert">{error}</div>}<form className="form-stack" onSubmit={submit}><label>New password<input type="password" required minLength={10} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><label>Confirm password<input type="password" required minLength={10} autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)}/></label><button className="owner-out" disabled={busy}>{busy?'Saving password…':'Save Owner Password'}</button></form></>}
+  {loading?<><h1>Verifying your secure link…</h1><p>Please wait while SUNORA™ verifies your password setup link.</p></>:saved?<><h1>Password created successfully</h1><p>Your SUNORA™ Owner password is saved. You can now enter your private Owner dashboard.</p><button className="owner-out" onClick={()=>{window.location.replace('/');}}>Continue to Owner Portal</button></>:!session?<><h1>Secure link not active</h1><div className="owner-alert">{error||'This password setup link could not establish a secure session. It may have expired or already been used.'}</div><p>{emailSent?'A fresh password setup email has been requested. Open the newest message in Gmail and tap its button.':'Request a fresh password setup email. It will be sent to your registered Owner email address.'}</p>{error&&<div className="owner-alert">{error}</div>}<button className="owner-out" onClick={resend} disabled={busy}>{busy?'Sending…':emailSent?'Send another email':'Send fresh password setup email'}</button><a className="owner-out" href="/" style={{display:'inline-flex',textDecoration:'none',marginTop:12}}>Go to Owner Login</a></>:<><h1>Create your Owner password</h1><p>Choose a password of at least 10 characters for your private SUNORA™ Owner portal.</p>{error&&<div className="owner-alert">{error}</div>}<form className="form-stack" onSubmit={submit}><label>New password<input type="password" required minLength={10} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><label>Confirm password<input type="password" required minLength={10} autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)}/></label><button className="owner-out" disabled={busy}>{busy?'Saving password…':'Save Owner Password'}</button></form></>}
  </section></main>;
 }
