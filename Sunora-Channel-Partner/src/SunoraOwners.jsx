@@ -11,6 +11,8 @@ export default function SunoraOwners({ supabase, userId }) {
   const [referrals,setReferrals] = useState([]);
   const [benefits,setBenefits] = useState([]);
   const [payouts,setPayouts] = useState([]);
+  const [leads,setLeads] = useState([]);
+  const [selectedLeadId,setSelectedLeadId] = useState('');
   const [frameCount,setFrameCount] = useState('1');
   const [ceilingHeight,setCeilingHeight] = useState('3');
   const [busy,setBusy] = useState(false);
@@ -24,14 +26,15 @@ export default function SunoraOwners({ supabase, userId }) {
 
   async function load() {
     setBusy(true); setError('');
-    const [o,r,b,p] = await Promise.all([
+    const [o,r,b,p,l] = await Promise.all([
       supabase.from('sunora_owners').select('*').order('created_at',{ascending:false}),
       supabase.from('sunora_owner_referrals').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false}),
       supabase.from('sunora_owner_benefits').select('*'),
-      supabase.from('sunora_owner_cashback_payouts').select('*').order('paid_at',{ascending:false})
+      supabase.from('sunora_owner_cashback_payouts').select('*').order('paid_at',{ascending:false}),
+      supabase.from('sunora_owner_referral_leads').select('*, owner:sunora_owners(owner_id,full_name)').order('created_at',{ascending:false})
     ]);
-    if(o.error || r.error || b.error || p.error) setError(o.error?.message || r.error?.message || b.error?.message || p.error?.message || 'Unable to load Owners programme records.');
-    setOwners(o.data || []); setReferrals(r.data || []); setBenefits(b.data || []); setPayouts(p.data || []); setBusy(false);
+    if(o.error || r.error || b.error || p.error || l.error) setError(o.error?.message || r.error?.message || b.error?.message || p.error?.message || l.error?.message || 'Unable to load Owners programme records.');
+    setOwners(o.data || []); setReferrals(r.data || []); setBenefits(b.data || []); setPayouts(p.data || []); setLeads(l.data || []); setBusy(false);
   }
   useEffect(()=>{load();},[]);
 
@@ -62,9 +65,9 @@ export default function SunoraOwners({ supabase, userId }) {
   async function addReferral(e) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     const row={...referralForm,panel_value_before_vat:Number(referralForm.panel_value_before_vat),created_by:userId};
-    const {error:e1}=await supabase.from('sunora_owner_referrals').insert(row);
+    const {data:createdReferral,error:e1}=await supabase.from('sunora_owner_referrals').insert(row).select('id').single();
     if(e1) setError(e1.message);
-    else {setNotice('Direct referral saved. Cashback eligibility is calculated from the recorded payment and site-completion milestones.');setShowReferral(false);setReferralForm({owner_id:ownerOptions[0]?.id||'',friend_name:'',friend_email:'',friend_phone:'',invoice_number:'',invoice_date:new Date().toISOString().slice(0,10),panel_description:'',panel_value_before_vat:'',currency:'AED',notes:''});await load();}
+    else {if(selectedLeadId){await supabase.from('sunora_owner_referral_leads').update({status:'converted',linked_referral_id:createdReferral.id}).eq('id',selectedLeadId);setSelectedLeadId('');}setNotice('Direct referral saved. Cashback eligibility is calculated from the recorded payment and site-completion milestones.');setShowReferral(false);setReferralForm({owner_id:ownerOptions[0]?.id||'',friend_name:'',friend_email:'',friend_phone:'',invoice_number:'',invoice_date:new Date().toISOString().slice(0,10),panel_description:'',panel_value_before_vat:'',currency:'AED',notes:''});await load();}
     setBusy(false);
   }
   async function updateReferral(id,patch,confirmation) {
@@ -137,6 +140,12 @@ export default function SunoraOwners({ supabase, userId }) {
         {yearOwners.map(o=><tr key={o.id}><td><b>{o.full_name}</b><small>{o.business_name||o.email||o.phone||'—'}</small></td><td className="code">{o.owner_id||'Pending ID'}</td><td>{o.business_category}</td><td>{o.panel_count}</td><td>{money(o.owner_panel_price_after_discount)}<small>15% off · saves {money(o.owner_discount_amount)}</small></td><td><span className="status">{o.status}</span></td><td>{o.invitation_email_status==='sent'?'Sent':'Not sent'}<small>{o.invitation_email_sent_at?new Date(o.invitation_email_sent_at).toLocaleString():'—'}</small><button className="mini-btn" disabled={!o.email||busy} onClick={async()=>{setBusy(true);setError('');const {data:d,error:ie}=await supabase.functions.invoke('sunora-owner-invite',{body:{owner_id:o.id}});if(ie||!d?.success)setError(d?.error||ie?.message||'Invitation failed.');else setNotice('Invitation email sent to '+o.email+'.');await load();setBusy(false);}}>Send / resend email</button></td><td>{o.agreement_signed_at?'Signed':'Pending'}</td><td><select className="referral-status-select" value={o.status} onChange={e=>updateOwner(o.id,{status:e.target.value},'Change this Owner status to '+e.target.value+'?')}><option value="invited">Invited</option><option value="active" disabled={!o.agreement_signed_at||!o.purchase_confirmed_at}>Active (agreement + purchase required)</option><option value="suspended">Suspended</option><option value="withdrawn">Withdrawn</option></select><small>{o.agreement_version?'Agreement v'+o.agreement_version+' · '+(o.agreement_signer_name||'signed'):'Secure email acceptance pending'}</small><button className="mini-btn" disabled={!!o.purchase_confirmed_at||busy} onClick={()=>confirmOwnerPurchase(o)}>{o.purchase_confirmed_at?'Purchase verified':'Confirm 4+ panel purchase'}</button></td></tr>)}
       </tbody></table>{!yearOwners.length&&<div className="empty-state"><Users size={26}/><p>No Owners have been invited for {year}.</p></div>}</div>
       <p className="form-hint">The programme enforces a maximum of 25 owner records per year, one per business category, and a minimum purchase of four panels. Confirm the secure written agreement and minimum four-panel purchase before activating an invitation.</p>
+    </section>
+
+    <section className="panel"><div className="panel-heading"><div><h3>Website introductions</h3><p>New enquiries submitted through Owners' personal referral links. Convert a lead to an invoice-linked referral when SUNORA™ raises the invoice.</p></div><span className="status">{leads.filter(x=>x.status==='new').length} new</span></div>
+      <div className="table-wrap"><table><thead><tr><th>Friend</th><th>Introduced by</th><th>Contact</th><th>Received</th><th>Lead status</th><th>Action</th></tr></thead><tbody>
+       {leads.map(x=><tr key={x.id}><td><b>{x.friend_name}</b><small>{x.message||'—'}</small></td><td>{x.owner?.full_name||'—'}<small>{x.owner?.owner_id||''}</small></td><td>{x.friend_email||'—'}<small>{x.friend_phone||''}</small></td><td>{new Date(x.created_at).toLocaleDateString()}</td><td><select className="referral-status-select" value={x.status} onChange={async e=>{setBusy(true);const {error:le}=await supabase.from('sunora_owner_referral_leads').update({status:e.target.value}).eq('id',x.id);if(le)setError(le.message);else setNotice('Lead status updated.');await load();setBusy(false);}}><option value="new">New</option><option value="contacted">Contacted</option><option value="quoted">Quoted</option><option value="converted">Converted</option><option value="closed">Closed</option></select></td><td><button className="mini-btn" disabled={busy||!!x.linked_referral_id} onClick={()=>{setSelectedLeadId(x.id);setReferralForm({owner_id:x.owner_id,friend_name:x.friend_name,friend_email:x.friend_email||'',friend_phone:x.friend_phone||'',invoice_number:'',invoice_date:new Date().toISOString().slice(0,10),panel_description:'',panel_value_before_vat:'',currency:'AED',notes:'Captured from Owner referral link'});setShowReferral(true);}}>Link invoice</button></td></tr>)}
+      </tbody></table>{!leads.length&&<div className="empty-state"><Users size={26}/><p>No website introductions have been received yet.</p></div>}</div>
     </section>
     <section className="panel"><div className="panel-heading"><div><h3>Owner benefits fulfilment</h3><p>Track the non-cash programme commitments for every invited Owner. Physical and website work is not completed automatically by this tracker.</p></div></div>
       <div className="table-wrap"><table><thead><tr><th>Owner</th><th>Light-plan session</th><th>Website recognition</th><th>Experience Centre wall</th><th>Pink Diamond</th><th>Events / early access</th></tr></thead><tbody>
