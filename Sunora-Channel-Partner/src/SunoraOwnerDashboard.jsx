@@ -4,6 +4,8 @@ import './sunora-owner-dashboard.css';
 const cash=(v,c='AED')=>new Intl.NumberFormat('en-AE',{style:'currency',currency:c,maximumFractionDigits:2}).format(Number(v||0));
 export default function SunoraOwnerDashboard({supabase,session,onSignOut}){
  const [owner,setOwner]=useState(null),[referrals,setReferrals]=useState([]),[benefits,setBenefits]=useState(null),[payouts,setPayouts]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [settingPassword,setSettingPassword]=useState(new URLSearchParams(window.location.search).has('owner-set-password') || new URLSearchParams(window.location.hash.replace(/^#/,'')).get('type')==='recovery');
+ const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[passwordMessage,setPasswordMessage]=useState(''),[passwordBusy,setPasswordBusy]=useState(false);
  async function load(){
   setLoading(true);setError('');
   const {data:o,error:oe}=await supabase.from('sunora_owners').select('id,owner_id,full_name,email,business_name,business_category,programme_year,status,panel_count,agreement_signed_at,purchase_confirmed_at').eq('auth_user_id',session.user.id).single();
