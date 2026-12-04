@@ -1539,8 +1539,13 @@ async function addPartner(e) {
 
   if (!isSupabaseConfigured) return <SetupScreen />;
 
-  const recruitToken = new URLSearchParams(window.location.search).get('recruit');
+  const inviteParams = new URLSearchParams(window.location.search);
+  const recruitToken = inviteParams.get('recruit');
   if (recruitToken) return <RecruitmentSignup token={recruitToken}/>;
+
+  // Public Owner acceptance must render before auth/loading/profile guards.
+  // The emailed single-use token is the authorization for this public route.
+  if (ownerInviteToken) return <OwnerInvitationAcceptance token={ownerInviteToken} />;
 
   if (loading) {
     return (
@@ -1638,8 +1643,6 @@ async function addPartner(e) {
       ];
 
   const unreadNotificationCount = notifications.filter(n => !n.read_at).length;
-
-  if (ownerInviteToken) return <OwnerInvitationAcceptance token={ownerInviteToken} />;
 
   return (
     <div className="app-shell">
