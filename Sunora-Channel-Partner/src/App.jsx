@@ -111,6 +111,33 @@ function inMonth(date, month) {
   return Boolean(date && month && String(date).slice(0, 7) === month);
 }
 
+
+function OwnerReferralCapture({ ownerCode }) {
+  const [form,setForm]=useState({friend_name:'',friend_email:'',friend_phone:'',message:''});
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(false);
+  async function submit(e){
+    e.preventDefault();setBusy(true);setError('');
+    const {data,error:invokeError}=await supabase.functions.invoke('sunora-owner-referral-lead',{body:{owner_id:ownerCode,...form}});
+    if(invokeError||!data?.success){setError(data?.error||invokeError?.message||'Unable to send your introduction. Please try again.');setBusy(false);return;}
+    setSuccess(true);setBusy(false);
+  }
+  return <div className="auth-page"><section className="auth-card">
+   <img className="auth-logo" src="/sunora-logo.png" alt="SUNORA™"/>
+   <div className="eyebrow">A PERSONAL INTRODUCTION · SUNORA™ OWNERS</div>
+   {success?<><h1>Thank you.</h1><p className="muted">Your introduction has been securely recorded for SUNORA™. Our team will contact you. The Owner will receive credit only for this direct introduction, subject to programme terms.</p><a className="primary-btn wide" href="https://www.sunora.ae" target="_blank" rel="noreferrer">Explore SUNORA™</a></>:<>
+    <h1>Discover SUNORA™</h1><p className="muted">You were personally introduced by a SUNORA™ Owner. Leave your details and our team will help with product information, a consultation or a visit.</p>
+    <form className="form-stack" onSubmit={submit}>
+     <label>Your full name *<input required maxLength="120" value={form.friend_name} onChange={e=>setForm(v=>({...v,friend_name:e.target.value}))}/></label>
+     <label>Email address<input type="email" maxLength="254" value={form.friend_email} onChange={e=>setForm(v=>({...v,friend_email:e.target.value}))}/></label>
+     <label>Phone / WhatsApp<input maxLength="40" value={form.friend_phone} onChange={e=>setForm(v=>({...v,friend_phone:e.target.value}))}/></label>
+     <label>What would you like to know? (optional)<textarea rows="3" maxLength="1000" value={form.message} onChange={e=>setForm(v=>({...v,message:e.target.value}))} placeholder="Home, office, consultation or product details"/></label>
+     {error&&<div className="alert error">{error}</div>}
+     <button className="primary-btn wide" disabled={busy}>{busy?'Sending securely…':'Send my introduction'}</button>
+    </form><p className="auth-foot"><ShieldCheck size={15}/> Your details are shared with SUNORA™ to respond to this enquiry.</p>
+   </>}
+  </section></div>;
+}
+
 function RecruitmentSignup({ token }) {
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', partner_type: 'Other' });
   const [busy, setBusy] = useState(false);
@@ -1557,6 +1584,8 @@ async function addPartner(e) {
   const inviteParams = new URLSearchParams(window.location.search);
   const recruitToken = inviteParams.get('recruit');
   if (recruitToken) return <RecruitmentSignup token={recruitToken}/>;
+  const ownerReferralCode = inviteParams.get('owner-ref');
+  if (ownerReferralCode) return <OwnerReferralCapture ownerCode={ownerReferralCode}/>;
 
   // Public Owner acceptance must render before auth/loading/profile guards.
   // The emailed single-use token is the authorization for this public route.
