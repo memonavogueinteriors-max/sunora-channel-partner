@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SunoraOwners from './SunoraOwners.jsx';
 import SunoraOwnerDashboard from './SunoraOwnerDashboard.jsx';
 import OwnerInvitationAcceptance from './OwnerInvitationAcceptance.jsx';
+import OwnerPasswordSetup from './OwnerPasswordSetup.jsx';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
 import {
@@ -164,6 +165,7 @@ function RecruitmentSignup({ token }) {
 
 export default function App() {
   const ownerInviteToken = new URLSearchParams(window.location.search).get('owner-invite');
+  const ownerPasswordSetup = new URLSearchParams(window.location.search).has('owner-set-password') || new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type') === 'recovery';
   const profileLoadSequence = useRef(0);
   const dataLoadSequence = useRef(0);
   const [session, setSession] = useState(null);
@@ -1559,6 +1561,7 @@ async function addPartner(e) {
   // Public Owner acceptance must render before auth/loading/profile guards.
   // The emailed single-use token is the authorization for this public route.
   if (ownerInviteToken) return <OwnerInvitationAcceptance token={ownerInviteToken} />;
+  if (ownerPasswordSetup) return <OwnerPasswordSetup supabase={supabase} />;
 
   if (loading) {
     return (
