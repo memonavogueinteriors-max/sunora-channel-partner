@@ -11,8 +11,8 @@ export default function OwnerInvitationAcceptance({token}){
   setResult(data);setBusy(false);
  }
  const section={marginTop:28};
- const table={width:'100%',borderCollapse:'collapse',margin:'14px 0',fontSize:14};
- const cell={padding:'10px 8px',borderBottom:'1px solid #e6dccb',textAlign:'left',verticalAlign:'top'};
+ const table={width:'100%',maxWidth:'100%',tableLayout:'fixed',borderCollapse:'collapse',margin:'14px 0',fontSize:13};
+ const cell={padding:'10px 6px',borderBottom:'1px solid #e6dccb',textAlign:'left',verticalAlign:'top',whiteSpace:'normal',overflowWrap:'anywhere',wordBreak:'normal',lineHeight:1.45};
  return <div className="auth-page"><section className="auth-card" style={{maxWidth:820}}>
   <img className="auth-logo" src="/sunora-logo.png" alt="SUNORA™"/>
   <div className="eyebrow">INVITATION ONLY · SUNORA™ OWNERS · PINK DIAMOND</div>
@@ -39,17 +39,17 @@ export default function OwnerInvitationAcceptance({token}){
     <h2>Your SUNORA™ can pay for itself</h2>
     <p><b>Example: a SUNORA™ home kit</b></p>
     <table style={table}><tbody>
-     <tr><td style={cell}>4 × 60×60 cm SUNORA™ panels at the SUNORA™ Owner price (15% off)</td><td style={{...cell,textAlign:'right'}}>AED 11,237</td></tr>
-     <tr><td style={cell}>Frame and installation (one frame)</td><td style={{...cell,textAlign:'right'}}>AED 2,000</td></tr>
-     <tr><td style={cell}>Total before VAT</td><td style={{...cell,textAlign:'right'}}>AED 13,237</td></tr>
-     <tr><td style={cell}>VAT 5%</td><td style={{...cell,textAlign:'right'}}>AED 662</td></tr>
-     <tr><td style={cell}><b>You pay</b></td><td style={{...cell,textAlign:'right'}}><b>AED 13,899</b></td></tr>
+     <tr><td style={cell}>4 × 60×60 cm SUNORA™ panels at the SUNORA™ Owner price (15% off)</td><td style={{...cell,width:'25%',textAlign:'right'}}>AED 11,237</td></tr>
+     <tr><td style={cell}>Frame and installation (one frame)</td><td style={{...cell,width:'25%',textAlign:'right'}}>AED 2,000</td></tr>
+     <tr><td style={cell}>Total before VAT</td><td style={{...cell,width:'25%',textAlign:'right'}}>AED 13,237</td></tr>
+     <tr><td style={cell}>VAT 5%</td><td style={{...cell,width:'25%',textAlign:'right'}}>AED 662</td></tr>
+     <tr><td style={cell}><b>You pay</b></td><td style={{...cell,width:'25%',textAlign:'right'}}><b>AED 13,899</b></td></tr>
     </tbody></table>
     <p>Frame and installation: AED 2,000 for a single frame, AED 1,500 per frame when there are several frames, and AED 2,000 per frame for ceilings higher than 3 m. The final figure follows your space and ceiling height. Panel prices include shipping.</p>
    </div>
    <div style={section}>
     <h2>What each introduction gives back</h2>
-    <table style={table}><thead><tr><th style={cell}>Example</th><th style={{...cell,textAlign:'right'}}>Their panel value (AED)</th><th style={{...cell,textAlign:'right'}}>Your 15% cashback (AED)</th></tr></thead><tbody>
+    <table style={table}><thead><tr><th style={{...cell,width:'48%'}}>Example</th><th style={{...cell,width:'26%',textAlign:'right'}}>Panel value (AED)</th><th style={{...cell,width:'26%',textAlign:'right'}}>15% cashback (AED)</th></tr></thead><tbody>
      <tr><td style={cell}>A home choosing 4 × 60×60 cm</td><td style={{...cell,textAlign:'right'}}>13,220</td><td style={{...cell,textAlign:'right'}}>1,983</td></tr>
      <tr><td style={cell}>A home choosing 6 × 40×120 cm</td><td style={{...cell,textAlign:'right'}}>29,748</td><td style={{...cell,textAlign:'right'}}>4,462</td></tr>
      <tr><td style={cell}>A villa choosing 10 × 60×60 cm</td><td style={{...cell,textAlign:'right'}}>33,050</td><td style={{...cell,textAlign:'right'}}>4,958</td></tr>
