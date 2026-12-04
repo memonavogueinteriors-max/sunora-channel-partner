@@ -1,9 +1,10 @@
 import React,{useEffect,useState} from 'react';
-import {Gift,Users,Wallet,CalendarDays,LogOut,RefreshCw,Sun,ShieldCheck} from 'lucide-react';
+import {Gift,Users,Wallet,CalendarDays,LogOut,RefreshCw,Sun,ShieldCheck,Copy,Share2,MessageCircle,Check} from 'lucide-react';
 import './sunora-owner-dashboard.css';
 const cash=(v,c='AED')=>new Intl.NumberFormat('en-AE',{style:'currency',currency:c,maximumFractionDigits:2}).format(Number(v||0));
 export default function SunoraOwnerDashboard({supabase,session,onSignOut}){
  const [owner,setOwner]=useState(null),[referrals,setReferrals]=useState([]),[benefits,setBenefits]=useState(null),[payouts,setPayouts]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [copied,setCopied]=useState(false);
  const [settingPassword,setSettingPassword]=useState(new URLSearchParams(window.location.search).has('owner-set-password') || new URLSearchParams(window.location.hash.replace(/^#/,'')).get('type')==='recovery');
  const [newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[passwordMessage,setPasswordMessage]=useState(''),[passwordBusy,setPasswordBusy]=useState(false);
  async function load(){
@@ -36,6 +37,16 @@ export default function SunoraOwnerDashboard({supabase,session,onSignOut}){
    <article><span>15% cashback earned</span><strong>{cash(earned)}</strong><small>On your referrals' panel value before VAT</small></article>
    <article><span>Pending cashback</span><strong>{cash(pending)}</strong><small>Subject to full invoice payment</small></article>
    <article><span>Cashback paid</span><strong>{cash(paid)}</strong><small>Recorded bank transfers</small></article>
+  </section>
+  <section className="owner-panel owner-referral-share">
+   <div className="owner-panel-title"><div><span className="owner-eyebrow">YOUR PERSONAL INTRODUCTION ID</span><h2>Share SUNORA™ with your circle</h2><p>Share your Owner ID with friends and family. Ask them to quote it when they contact SUNORA™ or visit the Experience Centre.</p></div><Share2/></div>
+   <div className="owner-share-code"><span>Your SUNORA™ Owner ID</span><strong>{owner?.owner_id}</strong></div>
+   <div className="owner-share-actions">
+    <button type="button" className="owner-out" onClick={async()=>{try{await navigator.clipboard.writeText(owner?.owner_id||'');setCopied(true);setTimeout(()=>setCopied(false),2500);}catch{setError('Copy is unavailable in this browser. Please select your Owner ID and copy it.');}}}>{copied?<Check size={16}/>:<Copy size={16}/>} {copied?'Copied':'Copy Owner ID'}</button>
+    <a className="owner-out" href={"https://wa.me/971566492252?text="+encodeURIComponent("Hello SUNORA™. I was introduced by a SUNORA™ Owner (ID: "+owner?.owner_id+"). I would like to learn more about the panels and arrange a visit or consultation.")} target="_blank" rel="noreferrer"><MessageCircle size={16}/> Introduce via WhatsApp</a>
+    <button type="button" className="owner-out" onClick={async()=>{const message="I would like to introduce you to SUNORA™. When contacting SUNORA™ or visiting the Experience Centre, please quote my Owner ID: "+owner?.owner_id+". SUNORA™ will take care of the quotation, supply and installation.";try{if(navigator.share)await navigator.share({title:"SUNORA™ introduction",text:message});else{await navigator.clipboard.writeText(message);setCopied(true);}}catch(e){if(e?.name!=="AbortError")setError("Sharing is not available on this device. You can copy your Owner ID instead.");}}}><Share2 size={16}/> Share with a friend</button>
+   </div>
+   <p className="owner-share-note">SUNORA™ handles the quotation, payment, supply, installation and warranty. You never sell products or collect money. Your 15% cashback is calculated on eligible panel value before VAT after the referred invoice is paid in full.</p>
   </section>
   <section className="owner-panel"><div className="owner-panel-title"><div><h2>My direct referrals</h2><p>Only people you personally introduced. No downline cashback applies.</p></div><Users/></div>
    {referrals.length?<div className="owner-table-wrap"><table><thead><tr><th>Friend</th><th>Invoice</th><th>Panel value</th><th>Your 15%</th><th>Friend's 5%</th><th>Milestones</th></tr></thead><tbody>{referrals.map(r=><tr key={r.id}><td>{r.friend_name}</td><td>{r.invoice_number}</td><td>{cash(r.panel_value_before_vat,r.currency)}</td><td>{cash(r.owner_cashback_amount,r.currency)}<small>{r.owner_cashback_status}</small></td><td>{cash(r.friend_cashback_amount,r.currency)}<small>{r.friend_cashback_status}</small></td><td>{r.invoice_paid_in_full?'Invoice paid':'Payment pending'} · {r.site_completed?'Site complete':'Site pending'}</td></tr>)}</tbody></table></div>:<p className="owner-empty">Your direct introductions will appear here when SUNORA records them.</p>}
