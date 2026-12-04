@@ -1,6 +1,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SunoraOwners from './SunoraOwners.jsx';
+import SunoraOwnerDashboard from './SunoraOwnerDashboard.jsx';
 import OwnerInvitationAcceptance from './OwnerInvitationAcceptance.jsx';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPayableProfits, getAvailableProfits, getPayoutSummaryByCurrency } from './payouts';
@@ -197,6 +198,9 @@ export default function App() {
   const [loginOtp, setLoginOtp] = useState('');
   const [otpStage, setOtpStage] = useState(false);
   const [adminLoginMode, setAdminLoginMode] = useState(false);
+  const [ownerLoginMode, setOwnerLoginMode] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -460,7 +464,14 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      if (adminLoginMode) {
+      if (ownerLoginMode) {
+        const { data: ownerAuth, error: ownerError } = await supabase.auth.signInWithPassword({ email: ownerEmail.trim(), password: ownerPassword });
+        if (ownerError) throw ownerError;
+        if (ownerAuth.user?.app_metadata?.role !== 'owner' || !ownerAuth.user?.app_metadata?.owner_id) {
+          await supabase.auth.signOut();
+          throw new Error('This account is not registered as a SUNORA Owner account.');
+        }
+      } else if (adminLoginMode) {
         const { data: authData, error: passwordError } = await supabase.auth.signInWithPassword({ email: adminEmail.trim(), password: adminPassword });
         if (passwordError) throw passwordError;
         const { data: adminProfile, error: roleError } = await supabase.from('profiles').select('role').eq('id', authData.user.id).maybeSingle();
@@ -487,7 +498,7 @@ export default function App() {
         if (sessionError) throw sessionError;
       }
     } catch (err) {
-      setError(adminLoginMode ? (err.message || 'Admin sign-in failed. Check your email and password.') : 'Unable to complete verification. Please check the Partner ID or code and try again.');
+      setError((adminLoginMode || ownerLoginMode) ? (err.message || 'Sign-in failed. Check your email and password.') : 'Unable to complete verification. Please check the Partner ID or code and try again.');
     } finally {
       setBusy(false);
     }
@@ -1556,6 +1567,8 @@ async function addPartner(e) {
     );
   }
 
+  if (session?.user?.app_metadata?.role === 'owner') return <SunoraOwnerDashboard supabase={supabase} session={session} onSignOut={signOut} />;
+
   if (!session) {
     return (
       <div className="auth-page">
@@ -1564,13 +1577,17 @@ async function addPartner(e) {
           <div className="eyebrow">CHANNEL PARTNER PORTAL</div>
           <h1>Welcome back</h1>
           <p className="muted">Sign in to manage your Sunora partner account.</p>
-          <div style={{display:'flex',gap:8,margin:'16px 0'}}>
-            <button type="button" className={!adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
-            <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
+          <div style={{display:'flex',gap:8,margin:'16px 0',flexWrap:'wrap'}}>
+            <button type="button" className={!adminLoginMode&&!ownerLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(false);setOwnerLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Partner Login</button>
+            <button type="button" className={ownerLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setOwnerLoginMode(true);setAdminLoginMode(false);setOtpStage(false);setError('');}} style={{flex:1}}>Owner Login</button>
+            <button type="button" className={adminLoginMode?'primary-btn':'secondary-btn'} onClick={()=>{setAdminLoginMode(true);setOwnerLoginMode(false);setOtpStage(false);setLoginOtp('');setError('');}} style={{flex:1}}>Admin Login</button>
           </div>
 
           <form onSubmit={signIn} className="form-stack">
-            {adminLoginMode ? <>
+            {ownerLoginMode ? <>
+              <label>Owner Email<input type="email" required value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} autoComplete="username" placeholder="Owner email"/></label>
+              <label>Password<input type="password" required value={ownerPassword} onChange={e=>setOwnerPassword(e.target.value)} autoComplete="current-password" placeholder="Owner password"/></label>
+            </> : adminLoginMode ? <>
               <label>Admin Email<input type="email" required value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} autoComplete="username" placeholder="Admin email"/></label>
               <label>Password<input type="password" required value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} autoComplete="current-password" placeholder="Admin password"/></label>
             </> : !otpStage ? <label>
@@ -1602,13 +1619,13 @@ async function addPartner(e) {
             {error && <div className="alert error"><CircleAlert size={17}/>{error}</div>}
 
             <button className="primary-btn wide" disabled={busy}>
-              {busy ? 'Signing in…' : adminLoginMode ? 'Sign in as Admin' : (otpStage ? 'Verify & sign in' : 'Send verification code')}
+              {busy ? 'Signing in…' : ownerLoginMode ? 'Sign in as Owner' : adminLoginMode ? 'Sign in as Admin' : (otpStage ? 'Verify & sign in' : 'Send verification code')}
             </button>
           </form>
 
           {!adminLoginMode && otpStage && <button type="button" className="text-btn" onClick={() => { setOtpStage(false); setLoginOtp(''); setError(''); }}>Back to Partner ID</button>}
           <p className="auth-foot">
-            <ShieldCheck size={15} /> {adminLoginMode ? 'Admin access · Email and password' : 'Secure access · Password-free verification'}
+            <ShieldCheck size={15} /> {ownerLoginMode ? 'Private Owner access · Email and password' : adminLoginMode ? 'Admin access · Email and password' : 'Secure partner access · Password-free verification'}
           </p>
         </div>
       </div>
