@@ -28,8 +28,13 @@ function pick(input, allowed) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID");
+  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
+  if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST" && req.method !== "GET" && req.method !== "DELETE") {
-    res.setHeader("Allow", "GET, POST, DELETE");
+    res.setHeader("Allow", "GET, POST, DELETE, OPTIONS");
     return res.status(405).json({ error: "Method not allowed" });
   }
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -38,14 +43,20 @@ export default async function handler(req, res) {
 
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!token) return res.status(401).json({ error: "A SUNORA admin access token is required." });
+  if (!token) {
+    res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://sunora-channel-partner-mcp-server.vercel.app/.well-known/oauth-protected-resource", scope="openid email profile"');
+    return res.status(401).json({ error: "SUNORA sign-in is required. Complete the OAuth connection in Claude." });
+  }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: "Bearer " + token } }
   });
   const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData?.user) return res.status(401).json({ error: "Invalid or expired SUNORA session." });
+  if (userError || !userData?.user) {
+    res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://sunora-channel-partner-mcp-server.vercel.app/.well-known/oauth-protected-resource", error="invalid_token"');
+    return res.status(401).json({ error: "Invalid or expired SUNORA session. Reconnect Claude to refresh authorization." });
+  }
   const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
   if (profileError || profile?.role !== "admin") return res.status(403).json({ error: "SUNORA administrator access is required." });
 
